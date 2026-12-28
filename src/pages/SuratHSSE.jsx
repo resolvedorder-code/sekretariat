@@ -6,6 +6,18 @@ import NomorSuratLink from '../components/NomorSuratLink'
 import { categoryColor, categoryStyle } from '../categoryColors'
 
 const TINGKAT = ['I', 'II', 'III', 'IV']
+const SORT_OPTIONS = [
+  { value: 'terbaru', label: 'Terbaru' },
+  { value: 'terlama', label: 'Terlama' },
+  { value: 'tingkat', label: 'Tingkat I–IV' },
+  { value: 'tingkat_desc', label: 'Tingkat IV–I' },
+  { value: 'kategori', label: 'Kategori A–Z' },
+  { value: 'nomor_asc', label: 'No. Surat A–Z' },
+  { value: 'nomor_desc', label: 'No. Surat Z–A' },
+  { value: 'tgl_desc', label: 'Tgl Kirim terbaru' },
+  { value: 'tgl_asc', label: 'Tgl Kirim terlama' },
+  { value: 'tujuan', label: 'Tujuan A–Z' },
+]
 const emptyForm = {
   id_kategori: '',
   nomor_surat: '',
@@ -37,6 +49,11 @@ function previewNomor(kategori, tglKirim) {
     .replaceAll('{bulan_romawi}', ROMAN[month])
     .replaceAll('{bulan}', String(month).padStart(2, '0'))
     .replaceAll('{tahun}', String(year))
+}
+
+function formatTanggal(value) {
+  if (!value) return '—'
+  return String(value).slice(0, 10)
 }
 
 function asRows(result) {
@@ -98,6 +115,9 @@ export default function SuratHSSE() {
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [search, setSearch] = useState('')
+  const [kategoriFilter, setKategoriFilter] = useState('semua')
+  const [tingkatFilter, setTingkatFilter] = useState('semua')
+  const [sortBy, setSortBy] = useState('terbaru')
 
   async function load() {
     setLoading(true)
@@ -147,15 +167,53 @@ export default function SuratHSSE() {
   }
 
   const filtered = useMemo(() => {
+    let list = [...rows]
     const q = search.trim().toLowerCase()
-    if (!q) return rows
-    return rows.filter((r) => {
-      const kategori = kategoriById.get(String(r.id_kategori))
-      return [r.nomor_surat, r.tujuan, r.perihal, r.tingkat, kategori?.nama_kategori]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q))
+    if (q) {
+      list = list.filter((r) => {
+        const kategori = kategoriById.get(String(r.id_kategori))
+        return [r.nomor_surat, r.tujuan, r.perihal, r.tingkat, kategori?.nama_kategori]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q))
+      })
+    }
+    if (kategoriFilter !== 'semua') {
+      list = list.filter((r) => String(r.id_kategori) === String(kategoriFilter))
+    }
+    if (tingkatFilter !== 'semua') {
+      list = list.filter((r) => String(r.tingkat) === String(tingkatFilter))
+    }
+    const tingkatRank = (value) => {
+      const i = TINGKAT.indexOf(String(value || ''))
+      return i === -1 ? 99 : i
+    }
+    list.sort((a, b) => {
+      switch (sortBy) {
+        case 'terlama':
+          return (a.id_surat || 0) - (b.id_surat || 0)
+        case 'tingkat':
+          return tingkatRank(a.tingkat) - tingkatRank(b.tingkat) || String(a.nomor_surat || '').localeCompare(String(b.nomor_surat || ''), 'id')
+        case 'tingkat_desc':
+          return tingkatRank(b.tingkat) - tingkatRank(a.tingkat) || String(a.nomor_surat || '').localeCompare(String(b.nomor_surat || ''), 'id')
+        case 'kategori':
+          return String(kategoriById.get(String(a.id_kategori))?.nama_kategori || '').localeCompare(String(kategoriById.get(String(b.id_kategori))?.nama_kategori || ''), 'id')
+        case 'nomor_asc':
+          return String(a.nomor_surat || '').localeCompare(String(b.nomor_surat || ''), 'id')
+        case 'nomor_desc':
+          return String(b.nomor_surat || '').localeCompare(String(a.nomor_surat || ''), 'id')
+        case 'tgl_desc':
+          return String(b.tgl_kirim || '').localeCompare(String(a.tgl_kirim || ''))
+        case 'tgl_asc':
+          return String(a.tgl_kirim || '').localeCompare(String(b.tgl_kirim || ''))
+        case 'tujuan':
+          return String(a.tujuan || '').localeCompare(String(b.tujuan || ''), 'id')
+        case 'terbaru':
+        default:
+          return (b.id_surat || 0) - (a.id_surat || 0)
+      }
     })
-  }, [rows, search, kategoriById])
+    return list
+  }, [rows, search, kategoriFilter, tingkatFilter, sortBy, kategoriById])
 
   function openAdd() {
     setForm(emptyForm)
@@ -170,7 +228,7 @@ export default function SuratHSSE() {
     setForm({
       id_kategori: row.id_kategori ?? '',
       nomor_surat: row.nomor_surat || '',
-      tgl_kirim: row.tgl_kirim || '',
+      tgl_kirim: formatTanggal(row.tgl_kirim) === '—' ? '' : formatTanggal(row.tgl_kirim),
       tujuan: row.tujuan || '',
       perihal: row.perihal || '',
       tingkat: row.tingkat || 'I',
@@ -283,56 +341,136 @@ export default function SuratHSSE() {
     <div>
       <div className="page-header">
         <h1>Surat HSSE</h1>
-        <button type="button" className="btn btn-primary" onClick={openAdd}>+ Tambah Surat</button>
+        <div className="row-actions">
+          <Link className="btn" to="/pengaturan">Pengaturan</Link>
+          <button type="button" className="btn btn-primary" onClick={openAdd}>+ Tambah Surat</button>
+        </div>
       </div>
 
       <div className="toolbar">
         <input
+          className="toolbar-search"
           type="search"
-          placeholder="Cari nomor, tujuan, atau perihal…"
+          placeholder="Cari nomor, tujuan, perihal…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <select className="year-select" value={tingkatFilter} onChange={(e) => setTingkatFilter(e.target.value)}>
+          <option value="semua">Semua tingkat</option>
+          {TINGKAT.map((t) => <option key={t} value={t}>Tingkat {t}</option>)}
+        </select>
+        <select className="year-select" value={kategoriFilter} onChange={(e) => setKategoriFilter(e.target.value)}>
+          <option value="semua">Semua kategori</option>
+          {kategoriList.map((k) => (
+            <option key={k.id_kategori} value={k.id_kategori}>{k.nama_kategori}</option>
+          ))}
+        </select>
+        <select className="year-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+          {SORT_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>Urut: {o.label}</option>
+          ))}
+        </select>
+        <span className="toolbar-count">{filtered.length} dari {rows.length}</span>
       </div>
 
-      {loading && <div className="loading-state">Memuat Surat HSSE…</div>}
+      <div className="filter-chips">
+        <button
+          type="button"
+          className={`chip${tingkatFilter === 'semua' ? ' chip-active' : ''}`}
+          onClick={() => setTingkatFilter('semua')}
+        >
+          Semua tingkat
+        </button>
+        {TINGKAT.map((t) => {
+          const count = rows.filter((r) => String(r.tingkat) === t).length
+          const active = tingkatFilter === t
+          return (
+            <button
+              key={t}
+              type="button"
+              className={`chip${active ? ' chip-active' : ''}`}
+              onClick={() => setTingkatFilter(t)}
+            >
+              Tingkat {t}
+              <span className="chip-count">{count}</span>
+            </button>
+          )
+        })}
+      </div>
 
-      {!loading && filtered.length === 0 && (
-        <div className="empty-state">
-          Belum ada surat HSSE. Klik “+ Tambah Surat” untuk membuat.
-          <br />
-          <small>Kategori, penyusun, dan persetujuan diatur di <Link to="/pengaturan">Pengaturan</Link>.</small>
+      {kategoriList.length > 0 && (
+        <div className="filter-chips">
+          <button
+            type="button"
+            className={`chip${kategoriFilter === 'semua' ? ' chip-active' : ''}`}
+            onClick={() => setKategoriFilter('semua')}
+          >
+            Semua
+          </button>
+          {kategoriList.map((k) => {
+            const count = rows.filter((r) => String(r.id_kategori) === String(k.id_kategori)).length
+            const c = categoryColor(k.nama_kategori)
+            const active = String(kategoriFilter) === String(k.id_kategori)
+            return (
+              <button
+                key={k.id_kategori}
+                type="button"
+                className={`chip${active ? ' chip-active' : ''}`}
+                style={active
+                  ? { background: c.bg, borderColor: c.border, color: c.text }
+                  : { background: c.soft, borderColor: c.border, color: c.text }}
+                onClick={() => setKategoriFilter(String(k.id_kategori))}
+              >
+                <span className="chip-dot" style={{ background: c.text }} />
+                {k.nama_kategori}
+                <span className="chip-count" style={{ background: c.bg, color: c.text }}>{count}</span>
+              </button>
+            )
+          })}
         </div>
       )}
 
-      {!loading && filtered.length > 0 && (
-        <div className="table-wrap table-wrap-scroll">
-          <table className="table-sticky-actions">
-            <thead>
+      <div className="table-wrap table-wrap-scroll">
+        <table className="table-sticky-actions">
+          <thead>
+            <tr>
+              <th>No. Surat</th>
+              <th>Tingkat</th>
+              <th>Tgl Kirim</th>
+              <th>Kategori</th>
+              <th>Tujuan</th>
+              <th>Penyusun</th>
+              <th>Persetujuan</th>
+              <th>Perihal</th>
+              <th>File</th>
+              <th className="th-actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && (
+              <tr><td colSpan={10}><div className="loading-state">Memuat data surat HSSE…</div></td></tr>
+            )}
+            {!loading && filtered.length === 0 && (
               <tr>
-                <th>No. Surat</th>
-                <th>Tingkat</th>
-                <th>Tanggal</th>
-                <th>Kategori</th>
-                <th>Tujuan</th>
-                <th>Penyusun</th>
-                <th>Persetujuan</th>
-                <th>Perihal</th>
-                <th>File</th>
-                <th className="th-actions">Aksi</th>
+                <td colSpan={10}>
+                  <div className="empty-state">
+                    {rows.length === 0
+                      ? 'Belum ada surat HSSE. Klik “+ Tambah Surat” untuk menambahkan.'
+                      : 'Tidak ada data yang cocok dengan filter.'}
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {filtered.map((row) => {
+            )}
+            {filtered.map((row, idx) => {
                 const kategori = kategoriById.get(String(row.id_kategori))
                 const c = kategori ? categoryColor(kategori.nama_kategori) : null
                 const penyusun = namesFor(linkPenyusun, row.id_surat, 'id_penyusun', penyusunName)
                 const persetujuan = namesFor(linkPersetujuan, row.id_surat, 'id_persetujuan', persetujuanName)
                 return (
-                  <tr key={row.id_surat} style={c ? { background: c.soft } : undefined}>
+                  <tr key={row.id_surat} className={idx % 2 === 0 ? 'row-even' : 'row-odd'} style={c ? { background: c.soft } : undefined}>
                     <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                     <td>{row.tingkat ? `Tingkat ${row.tingkat}` : '—'}</td>
-                    <td>{row.tgl_kirim || '—'}</td>
+                    <td>{formatTanggal(row.tgl_kirim)}</td>
                     <td>
                       {kategori
                         ? <span className="badge-kategori" style={categoryStyle(kategori.nama_kategori)}>{kategori.nama_kategori}</span>
@@ -341,7 +479,7 @@ export default function SuratHSSE() {
                     <td>{row.tujuan}</td>
                     <td>{penyusun.join(', ') || '—'}</td>
                     <td>{persetujuan.join(', ') || '—'}</td>
-                    <td>{row.perihal}</td>
+                    <td className="td-perihal">{row.perihal}</td>
                     <td>
                       {row.file_surat
                         ? <a className="file-link" href={suratFileUrl(row.file_surat)} target="_blank" rel="noreferrer">Lihat PDF</a>
@@ -354,10 +492,9 @@ export default function SuratHSSE() {
                   </tr>
                 )
               })}
-            </tbody>
-          </table>
-        </div>
-      )}
+          </tbody>
+        </table>
+      </div>
 
       {modal && (
         <Modal title={modal === 'add' ? 'Tambah Surat HSSE' : 'Ubah Surat HSSE'} onClose={() => setModal(null)}>
