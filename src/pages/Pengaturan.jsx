@@ -55,6 +55,20 @@ export default function Pengaturan() {
   const [tujuanSaving, setTujuanSaving] = useState(false)
   const [tujuanError, setTujuanError] = useState('')
 
+  const [hsseRows, setHsseRows] = useState([])
+  const [hsseLoading, setHsseLoading] = useState(true)
+  const [hsseModal, setHsseModal] = useState(null)
+  const [hsseForm, setHsseForm] = useState(emptyKategoriForm)
+  const [hsseSaving, setHsseSaving] = useState(false)
+  const [hsseError, setHsseError] = useState('')
+
+  const [tujuanHsseRows, setTujuanHsseRows] = useState([])
+  const [tujuanHsseLoading, setTujuanHsseLoading] = useState(true)
+  const [tujuanHsseModal, setTujuanHsseModal] = useState(null)
+  const [tujuanHsseForm, setTujuanHsseForm] = useState(emptyTujuanForm)
+  const [tujuanHsseSaving, setTujuanHsseSaving] = useState(false)
+  const [tujuanHsseError, setTujuanHsseError] = useState('')
+
   async function loadKategori() {
     setKategoriLoading(true)
     const { data } = await supabase.from('kategori_surat_keluar').select('*').order('nama_kategori', { ascending: true })
@@ -72,6 +86,8 @@ export default function Pengaturan() {
   useEffect(() => {
     loadKategori()
     loadTujuan()
+    loadHsse()
+    loadTujuanHsse()
   }, [])
 
   // --- Kategori handlers ---
@@ -141,6 +157,130 @@ export default function Pengaturan() {
       return
     }
     loadKategori()
+  }
+
+  async function loadHsse() {
+    setHsseLoading(true)
+    const { data } = await supabase.from('kategori_surat_hsse').select('*').order('nama_kategori', { ascending: true })
+    setHsseRows(data ?? [])
+    setHsseLoading(false)
+  }
+
+  async function loadTujuanHsse() {
+    setTujuanHsseLoading(true)
+    const { data } = await supabase.from('tujuan_surat_hsse').select('*').order('nama_tujuan', { ascending: true })
+    setTujuanHsseRows(data ?? [])
+    setTujuanHsseLoading(false)
+  }
+
+  function openAddHsse() {
+    setHsseForm({ ...emptyKategoriForm, format_nomor: '{kode}/{nomor}/{bulan_romawi}/{tahun}', panjang_nomor: 4 })
+    setHsseError('')
+    setHsseModal('add')
+  }
+
+  function openEditHsse(row) {
+    setHsseForm({
+      nama_kategori: row.nama_kategori,
+      kode: row.kode,
+      format_nomor: row.format_nomor,
+      panjang_nomor: row.panjang_nomor,
+      reset_tahunan: row.reset_tahunan,
+      counter: row.counter,
+    })
+    setHsseError('')
+    setHsseModal({ edit: row })
+  }
+
+  async function handleHsseSubmit(e) {
+    e.preventDefault()
+    setHsseSaving(true)
+    setHsseError('')
+    try {
+      if (!hsseForm.nama_kategori || !hsseForm.kode || !hsseForm.format_nomor) {
+        throw new Error('Nama kategori, kode, dan format nomor wajib diisi.')
+      }
+      const payload = {
+        nama_kategori: hsseForm.nama_kategori,
+        kode: hsseForm.kode,
+        format_nomor: hsseForm.format_nomor,
+        panjang_nomor: Number(hsseForm.panjang_nomor) || 4,
+        reset_tahunan: hsseForm.reset_tahunan,
+        counter: Number(hsseForm.counter) || 0,
+        reset_tahun_terakhir: new Date().getFullYear(),
+      }
+      if (hsseModal === 'add') {
+        const { error } = await supabase.from('kategori_surat_hsse').insert(payload)
+        if (error) throw error
+      } else {
+        const { error } = await supabase
+          .from('kategori_surat_hsse')
+          .update(payload)
+          .eq('id_kategori', hsseModal.edit.id_kategori)
+        if (error) throw error
+      }
+      setHsseModal(null)
+      loadHsse()
+    } catch (err) {
+      setHsseError(err.message)
+    } finally {
+      setHsseSaving(false)
+    }
+  }
+
+  async function handleDeleteHsse(row) {
+    if (!confirm(`Hapus kategori HSSE "${row.nama_kategori}"?`)) return
+    const { error } = await supabase.from('kategori_surat_hsse').delete().eq('id_kategori', row.id_kategori)
+    if (error) {
+      alert(error.message)
+      return
+    }
+    loadHsse()
+  }
+
+  function openAddTujuanHsse() {
+    setTujuanHsseForm(emptyTujuanForm)
+    setTujuanHsseError('')
+    setTujuanHsseModal('add')
+  }
+
+  function openEditTujuanHsse(row) {
+    setTujuanHsseForm({ nama_tujuan: row.nama_tujuan, keterangan: row.keterangan ?? '' })
+    setTujuanHsseError('')
+    setTujuanHsseModal({ edit: row })
+  }
+
+  async function handleTujuanHsseSubmit(e) {
+    e.preventDefault()
+    setTujuanHsseSaving(true)
+    setTujuanHsseError('')
+    try {
+      if (!tujuanHsseForm.nama_tujuan) throw new Error('Nama tujuan wajib diisi.')
+      const payload = { nama_tujuan: tujuanHsseForm.nama_tujuan }
+      if (tujuanHsseModal === 'add') {
+        const { error } = await supabase.from('tujuan_surat_hsse').insert(payload)
+        if (error) throw error
+      } else {
+        const { error } = await supabase.from('tujuan_surat_hsse').update(payload).eq('id_tujuan', tujuanHsseModal.edit.id_tujuan)
+        if (error) throw error
+      }
+      setTujuanHsseModal(null)
+      loadTujuanHsse()
+    } catch (err) {
+      setTujuanHsseError(err.message)
+    } finally {
+      setTujuanHsseSaving(false)
+    }
+  }
+
+  async function handleDeleteTujuanHsse(row) {
+    if (!confirm(`Hapus tujuan HSSE "${row.nama_tujuan}"?`)) return
+    const { error } = await supabase.from('tujuan_surat_hsse').delete().eq('id_tujuan', row.id_tujuan)
+    if (error) {
+      alert(error.message)
+      return
+    }
+    loadTujuanHsse()
   }
 
   // --- Tujuan handlers ---
@@ -273,6 +413,117 @@ export default function Pengaturan() {
               Reset nomor ke 1 setiap tahun baru
             </label>
             <button className="btn btn-primary" type="submit" disabled={kategoriSaving}>{kategoriSaving ? 'Menyimpan…' : 'Simpan'}</button>
+          </form>
+        </Modal>
+      )}
+
+      <div className="page-header section-header-spaced">
+        <h2 className="section-title">Kategori & Nomor Surat HSSE</h2>
+        <button className="btn btn-primary" onClick={openAddHsse}>+ Tambah Kategori HSSE</button>
+      </div>
+
+      <p className="hint-text">
+        Format nomor Surat HSSE diatur di sini, terpisah dari surat keluar.
+        Placeholder: {'{nomor}'}, {'{kode}'}, {'{bulan}'}, {'{bulan_romawi}'}, {'{tahun}'}.
+      </p>
+
+      <div className="table-wrap table-wrap-scroll">
+        <table className="table-sticky-actions">
+          <thead>
+            <tr>
+              <th>Kategori</th>
+              <th>Kode</th>
+              <th>Format Nomor</th>
+              <th>Digit</th>
+              <th>Reset/Thn</th>
+              <th>No. Terakhir</th>
+              <th>No. Berikutnya</th>
+              <th className="th-actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {hsseLoading && <tr><td colSpan={8}>Memuat…</td></tr>}
+            {!hsseLoading && hsseRows.length === 0 && <tr><td colSpan={8}>Belum ada kategori HSSE.</td></tr>}
+            {hsseRows.map((row) => {
+              const c = categoryColor(row.nama_kategori)
+              return (
+              <tr key={row.id_kategori} style={{ background: c.soft }}>
+                <td><span className="badge-kategori" style={categoryStyle(row.nama_kategori)}>{row.nama_kategori}</span></td>
+                <td>{row.kode}</td>
+                <td><code className="format-code">{row.format_nomor}</code></td>
+                <td>{row.panjang_nomor}</td>
+                <td>{row.reset_tahunan ? 'Ya' : 'Tidak'}</td>
+                <td>{row.counter}</td>
+                <td><code className="format-code">{previewNomor(row)}</code></td>
+                <td className="row-actions td-actions" style={{ background: c.soft }}>
+                  <button type="button" className="btn btn-sm" onClick={() => openEditHsse(row)}>Ubah</button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDeleteHsse(row)}>Hapus</button>
+                </td>
+              </tr>
+            )})}
+          </tbody>
+        </table>
+      </div>
+
+      {hsseModal && (
+        <Modal title={hsseModal === 'add' ? 'Tambah Kategori HSSE' : 'Ubah Kategori HSSE'} onClose={() => setHsseModal(null)}>
+          <form onSubmit={handleHsseSubmit} className="form-grid">
+            {hsseError && <div className="alert alert-error">{hsseError}</div>}
+            <label>Nama Kategori</label>
+            <input required value={hsseForm.nama_kategori} onChange={(e) => setHsseForm({ ...hsseForm, nama_kategori: e.target.value })} placeholder="mis. Inspeksi" />
+            <label>Kode</label>
+            <input required value={hsseForm.kode} onChange={(e) => setHsseForm({ ...hsseForm, kode: e.target.value })} placeholder="mis. HSSE" />
+            <label>Format Nomor</label>
+            <input required value={hsseForm.format_nomor} onChange={(e) => setHsseForm({ ...hsseForm, format_nomor: e.target.value })} />
+            <div className="placeholder-help">
+              {PLACEHOLDER_HELP.map(([tag, desc]) => (
+                <div key={tag}><code>{tag}</code> — {desc}</div>
+              ))}
+            </div>
+            <label>Panjang Nomor</label>
+            <input type="number" min={1} max={10} required value={hsseForm.panjang_nomor} onChange={(e) => setHsseForm({ ...hsseForm, panjang_nomor: e.target.value })} />
+            <label>Nomor Terakhir</label>
+            <input type="number" min={0} required value={hsseForm.counter} onChange={(e) => setHsseForm({ ...hsseForm, counter: e.target.value })} />
+            <label className="checkbox-label">
+              <input type="checkbox" checked={hsseForm.reset_tahunan} onChange={(e) => setHsseForm({ ...hsseForm, reset_tahunan: e.target.checked })} />
+              Reset nomor ke 1 setiap tahun baru
+            </label>
+            <button className="btn btn-primary" type="submit" disabled={hsseSaving}>{hsseSaving ? 'Menyimpan…' : 'Simpan'}</button>
+          </form>
+        </Modal>
+      )}
+
+      <div className="page-header section-header-spaced">
+        <h2 className="section-title">Tujuan Surat HSSE</h2>
+        <button className="btn btn-primary" onClick={openAddTujuanHsse}>+ Tambah Tujuan HSSE</button>
+      </div>
+
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Nama Tujuan</th><th></th></tr></thead>
+          <tbody>
+            {tujuanHsseLoading && <tr><td colSpan={2}>Memuat…</td></tr>}
+            {!tujuanHsseLoading && tujuanHsseRows.length === 0 && <tr><td colSpan={2}>Belum ada tujuan HSSE.</td></tr>}
+            {tujuanHsseRows.map((row) => (
+              <tr key={row.id_tujuan}>
+                <td>{row.nama_tujuan}</td>
+                <td className="row-actions td-actions">
+                  <button type="button" className="btn btn-sm" onClick={() => openEditTujuanHsse(row)}>Ubah</button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDeleteTujuanHsse(row)}>Hapus</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {tujuanHsseModal && (
+        <Modal title={tujuanHsseModal === 'add' ? 'Tambah Tujuan HSSE' : 'Ubah Tujuan HSSE'} onClose={() => setTujuanHsseModal(null)}>
+          <form onSubmit={handleTujuanHsseSubmit} className="form-grid">
+            {tujuanHsseError && <div className="alert alert-error">{tujuanHsseError}</div>}
+            <label>Nama Tujuan</label>
+            <input required value={tujuanHsseForm.nama_tujuan} onChange={(e) => setTujuanHsseForm({ ...tujuanHsseForm, nama_tujuan: e.target.value })} />
+            <button className="btn btn-primary" type="submit" disabled={tujuanHsseSaving}>{tujuanHsseSaving ? 'Menyimpan…' : 'Simpan'}</button>
           </form>
         </Modal>
       )}
