@@ -34,7 +34,7 @@ if (fs.existsSync(DIST)) {
 const ALLOWED_TABLES = [
   'jabatan', 'pegawai', 'surat_masuk', 'surat_keluar',
   'disposisi', 'kategori_surat_keluar', 'tujuan_surat'
-  ''surat_hsse', 'kategori_surat_hsse', 'tujuan_surat_hsse'
+  'surat_hsse', 'kategori_surat_hsse', 'tujuan_surat_hsse'
 ]
 
 function assertTable(table) {
