@@ -12,7 +12,7 @@ if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true })
 
 const { Pool } = pg
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/surat',
+  connectionString: process.env.DATABASE_URL || 'postgres://postgres:zUQU71qar8GrsqxV9X8nt1WOH80PN8mTY2vZ32NkkjGA12wGRVXpHCY3gyB5O0dV@mq4d8zxmazyfkhb1kc7wzdjd:5432/postgres',
 })
 
 const app = express()
