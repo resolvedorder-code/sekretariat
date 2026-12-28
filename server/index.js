@@ -33,8 +33,7 @@ if (fs.existsSync(DIST)) {
 // ---------------------------------------------------------
 const ALLOWED_TABLES = [
   'jabatan', 'pegawai', 'surat_masuk', 'surat_keluar',
-  'disposisi', 'kategori_surat_keluar', 'tujuan_surat',
-  'surat_hsse', 'kategori_surat_hsse', 'tujuan_surat_hsse'
+  'disposisi', 'kategori_surat_keluar', 'tujuan_surat'
 ]
 
 function assertTable(table) {
@@ -170,21 +169,6 @@ app.post('/api/rpc/next_nomor_surat_keluar', async (req, res) => {
     const { p_kategori_id, p_tanggal } = req.body
     const { rows } = await pool.query(
       'SELECT next_nomor_surat_keluar($1, $2::date) AS nomor',
-      [p_kategori_id, p_tanggal || null]
-    )
-    res.json({ data: rows[0]?.nomor })
-  } catch (err) {
-    console.error(err)
-    res.status(400).json({ error: err.message })
-  }
-})
-
-// POST /api/rpc/next_nomor_surat_hsse
-app.post('/api/rpc/next_nomor_surat_hsse', async (req, res) => {
-  try {
-    const { p_kategori_id, p_tanggal } = req.body
-    const { rows } = await pool.query(
-      'SELECT next_nomor_surat_hsse($1, $2::date) AS nomor',
       [p_kategori_id, p_tanggal || null]
     )
     res.json({ data: rows[0]?.nomor })
