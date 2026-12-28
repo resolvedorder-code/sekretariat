@@ -1,7 +1,23 @@
-import { useEffect, useState } from 'react'
+import { Component, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../apiClient'
 import { useAuth } from '../context/AuthContext'
+
+class Guard extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+  }
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+  render() {
+    if (this.state.error) {
+      return <div className="alert alert-error">Dashboard gagal ditampilkan: {this.state.error.message}</div>
+    }
+    return this.props.children
+  }
+}
 
 const IconInbox = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -23,52 +39,38 @@ const IconShield = () => (
   </svg>
 )
 
-const IconOut = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M22 2L11 13" />
-    <path d="M22 2l-7 20-4-9-9-4 20-7z" />
-  </svg>
-)
-
-const IconIn = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="7 10 12 15 17 10" />
-    <line x1="12" y1="15" x2="12" y2="3" />
-  </svg>
-)
+function text(value) {
+  if (value == null || value === '') return ''
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  return ''
+}
 
 async function loadSurat(table) {
-  const { data, error } = await supabase
-    .from(table)
-    .select('id_surat, nomor_surat, perihal, tgl_kirim')
-    .order('id_surat', { ascending: false })
-  if (error || !Array.isArray(data)) return []
-  return data
+  try {
+    const res = await supabase.from(table).select('*')
+    const rows = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : []
+    return rows
+      .filter((row) => row && typeof row === 'object')
+      .sort((a, b) => Number(b.id_surat || 0) - Number(a.id_surat || 0))
+  } catch {
+    return []
+  }
 }
 
 function RecentCard({ title, href, rows, accent }) {
+  const list = Array.isArray(rows) ? rows : []
   return (
-    <div style={{
-      background: 'var(--surface)',
-      border: '1px solid var(--border)',
-      borderRadius: 14,
-      padding: '1rem 1.1rem',
-      boxShadow: 'var(--shadow)',
-      borderTop: `3px solid ${accent}`,
-    }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <strong style={{ color: 'var(--text)' }}>{title}</strong>
-        <Link to={href} style={{ fontSize: '0.82rem' }}>Lihat semua</Link>
+    <div className="stat-card" style={{ borderTop: `3px solid ${accent}` }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+        <strong>{title}</strong>
+        <Link to={href}>Lihat semua</Link>
       </div>
-      {rows.length === 0 && <div style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>Belum ada surat.</div>}
-      <ol style={{ margin: 0, paddingLeft: '1.15rem', display: 'grid', gap: 8 }}>
-        {rows.map((row) => (
-          <li key={row.id_surat}>
-            <div style={{ fontWeight: 650, color: 'var(--text)' }}>{row.nomor_surat || '—'}</div>
-            <div style={{ fontSize: '0.82rem', color: 'var(--muted)' }}>
-              {row.tgl_kirim || '—'}{row.perihal ? ` · ${row.perihal}` : ''}
-            </div>
+      {list.length === 0 && <div className="hint-text">Belum ada surat.</div>}
+      <ol style={{ margin: 0, paddingLeft: '1.15rem' }}>
+        {list.map((row) => (
+          <li key={text(row.id_surat) || text(row.nomor_surat)} style={{ marginBottom: 8 }}>
+            <div style={{ fontWeight: 700 }}>{text(row.nomor_surat) || '—'}</div>
+            <div className="hint-text">{text(row.tgl_kirim) || text(row.tgl_terima) || '—'}{text(row.perihal) ? ` · ${text(row.perihal)}` : ''}</div>
           </li>
         ))}
       </ol>
@@ -76,104 +78,89 @@ function RecentCard({ title, href, rows, accent }) {
   )
 }
 
-export default function Dashboard() {
-  const { user, isSekretaris } = useAuth()
+function DashboardView() {
+  const auth = useAuth() || {}
+  const user = auth.user
+  const isSekretaris = auth.isSekretaris !== false
   const [counts, setCounts] = useState(null)
   const [recent, setRecent] = useState({ masuk: [], keluar: [], hsse: [] })
+  const [note, setNote] = useState('')
 
   useEffect(() => {
     let ignore = false
-
     async function load() {
-      if (isSekretaris) {
-        const [masuk, keluar, hsse] = await Promise.all([
-          loadSurat('surat_masuk'),
-          loadSurat('surat_keluar'),
-          loadSurat('surat_hsse'),
-        ])
-        if (!ignore) {
-          setCounts({ surat_masuk: masuk.length, surat_keluar: keluar.length, surat_hsse: hsse.length })
-          setRecent({ masuk: masuk.slice(0, 3), keluar: keluar.slice(0, 3), hsse: hsse.slice(0, 3) })
-        }
-      } else {
-        const [{ data: kirim }, { data: terima }] = await Promise.all([
-          supabase.from('disposisi').select('id_disposisi').eq('id_pegawai_pengirim', user.id_pegawai),
-          supabase.from('disposisi').select('id_disposisi').eq('id_pegawai_penerima', user.id_pegawai),
-        ])
-        if (!ignore) {
-          setCounts({
-            disposisi_keluar: Array.isArray(kirim) ? kirim.length : 0,
-            disposisi_masuk: Array.isArray(terima) ? terima.length : 0,
-          })
-        }
+      const [masuk, keluar, hsse] = await Promise.all([
+        loadSurat('surat_masuk'),
+        loadSurat('surat_keluar'),
+        loadSurat('surat_hsse'),
+      ])
+      if (ignore) return
+      setCounts({
+        surat_masuk: masuk.length,
+        surat_keluar: keluar.length,
+        surat_hsse: hsse.length,
+      })
+      setRecent({
+        masuk: masuk.slice(0, 3),
+        keluar: keluar.slice(0, 3),
+        hsse: hsse.slice(0, 3),
+      })
+      if (!masuk.length && !keluar.length && !hsse.length) {
+        setNote('Data surat tidak terbaca. Periksa koneksi database.')
       }
     }
-
     load()
     return () => { ignore = true }
-  }, [isSekretaris, user])
+  }, [])
 
-  const firstName = user?.nama_pegawai?.split(/\s+/)[0] ?? ''
+  const firstName = text(user?.nama_pegawai).split(/\s+/)[0] || ''
 
   return (
     <div>
       <div className="welcome-banner">
-        <h1>Selamat datang, {firstName}!</h1>
-        <p>
-          {isSekretaris
-            ? 'Kelola surat masuk, surat keluar, dan surat HSSE dari satu tempat.'
-            : 'Pantau disposisi yang Anda kirim dan terima.'}
-        </p>
+        <h1>Selamat datang{firstName ? `, ${firstName}` : ''}!</h1>
+        <p>{isSekretaris ? 'Kelola surat masuk, surat keluar, dan surat HSSE dari satu tempat.' : 'Ringkasan surat.'}</p>
       </div>
+
+      {note && <div className="alert alert-error">{note}</div>}
 
       <div className="stat-grid">
-        {isSekretaris ? (
-          <>
-            <Link to="/surat-masuk" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <div className="stat-card">
-                <div className="stat-icon"><IconInbox /></div>
-                <div className="stat-value">{counts ? counts.surat_masuk : '…'}</div>
-                <div className="stat-label">Total Surat Masuk</div>
-              </div>
-            </Link>
-            <Link to="/surat-keluar" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <div className="stat-card stat-teal">
-                <div className="stat-icon"><IconSend /></div>
-                <div className="stat-value">{counts ? counts.surat_keluar : '…'}</div>
-                <div className="stat-label">Total Surat Keluar</div>
-              </div>
-            </Link>
-            <Link to="/surat-hsse" style={{ textDecoration: 'none', color: 'inherit' }}>
-              <div className="stat-card stat-amber">
-                <div className="stat-icon"><IconShield /></div>
-                <div className="stat-value">{counts ? counts.surat_hsse : '…'}</div>
-                <div className="stat-label">Total Surat HSSE</div>
-              </div>
-            </Link>
-          </>
-        ) : (
-          <>
-            <div className="stat-card">
-              <div className="stat-icon"><IconOut /></div>
-              <div className="stat-value">{counts ? counts.disposisi_keluar : '…'}</div>
-              <div className="stat-label">Disposisi Terkirim</div>
-            </div>
-            <div className="stat-card stat-teal">
-              <div className="stat-icon"><IconIn /></div>
-              <div className="stat-value">{counts ? counts.disposisi_masuk : '…'}</div>
-              <div className="stat-label">Disposisi Diterima</div>
-            </div>
-          </>
-        )}
+        <Link to="/surat-masuk" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <div className="stat-card">
+            <div className="stat-icon"><IconInbox /></div>
+            <div className="stat-value">{counts ? counts.surat_masuk : '…'}</div>
+            <div className="stat-label">Total Surat Masuk</div>
+          </div>
+        </Link>
+        <Link to="/surat-keluar" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <div className="stat-card stat-teal">
+            <div className="stat-icon"><IconSend /></div>
+            <div className="stat-value">{counts ? counts.surat_keluar : '…'}</div>
+            <div className="stat-label">Total Surat Keluar</div>
+          </div>
+        </Link>
+        <Link to="/surat-hsse" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <div className="stat-card stat-amber">
+            <div className="stat-icon"><IconShield /></div>
+            <div className="stat-value">{counts ? counts.surat_hsse : '…'}</div>
+            <div className="stat-label">Total Surat HSSE</div>
+          </div>
+        </Link>
       </div>
 
-      {isSekretaris && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginTop: 16 }}>
-          <RecentCard title="3 Surat Masuk Terakhir" href="/surat-masuk" rows={recent.masuk} accent="#22d3ee" />
-          <RecentCard title="3 Surat Keluar Terakhir" href="/surat-keluar" rows={recent.keluar} accent="#34d399" />
-          <RecentCard title="3 Surat HSSE Terakhir" href="/surat-hsse" rows={recent.hsse} accent="#fbbf24" />
-        </div>
-      )}
+      <div className="stat-grid" style={{ marginTop: 16 }}>
+        <RecentCard title="3 Surat Masuk Terakhir" href="/surat-masuk" rows={recent.masuk} accent="#22d3ee" />
+        <RecentCard title="3 Surat Keluar Terakhir" href="/surat-keluar" rows={recent.keluar} accent="#34d399" />
+        <RecentCard title="3 Surat HSSE Terakhir" href="/surat-hsse" rows={recent.hsse} accent="#fbbf24" />
+      </div>
     </div>
+  )
+}
+
+export default function Dashboard() {
+  return (
+    <Guard>
+      <DashboardView />
+    </Guard>
   )
 }
