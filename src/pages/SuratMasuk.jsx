@@ -315,7 +315,7 @@ export default function SuratKeluar() {
               <tr
                 key={row.id_surat}
                 className={idx % 2 === 0 ? 'row-even' : 'row-odd'}
-                style={c ? { background: c.soft } : undefined}
+                style={c ? { background: c.soft } : { background: idx % 2 === 0 ? '#f8fafc' : '#ffffff' }}
               >
                 <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                 <td>
