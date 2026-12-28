@@ -1,38 +1,76 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase, suratFileUrl, uploadSuratPdf, removeSuratFile } from '../apiClient'
 import Modal from '../components/Modal'
-import StatusBadge from '../components/StatusBadge'
 import NomorSuratLink from '../components/NomorSuratLink'
+import { categoryColor, categoryStyle } from '../categoryColors'
 
-const emptyForm = { nomor_surat: '', tgl_kirim: '', tgl_terima: '', pengirim: '', penerima: '', perihal: '' }
+const emptyForm = { id_kategori: '', nomor_surat: '', tgl_kirim: '', tujuan: '', perihal: '' }
+const NEW_TUJUAN_VALUE = '__new__'
 
 const SORT_OPTIONS = [
   { value: 'terbaru', label: 'Terbaru' },
   { value: 'terlama', label: 'Terlama' },
   { value: 'nomor_asc', label: 'No. Surat A–Z' },
   { value: 'nomor_desc', label: 'No. Surat Z–A' },
-  { value: 'tgl_terima_desc', label: 'Tgl Terima terbaru' },
-  { value: 'tgl_terima_asc', label: 'Tgl Terima terlama' },
-  { value: 'pengirim', label: 'Pengirim A–Z' },
-  { value: 'status', label: 'Status' },
+  { value: 'tgl_desc', label: 'Tgl Kirim terbaru' },
+  { value: 'tgl_asc', label: 'Tgl Kirim terlama' },
+  { value: 'kategori', label: 'Kategori A–Z' },
+  { value: 'tujuan', label: 'Tujuan A–Z' },
 ]
 
-export default function SuratMasuk() {
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
+
+/** Preview nomor berdasarkan tanggal surat (bukan hari ini) agar backdate akurat */
+function previewNomor(kategori, tglKirim) {
+  if (!kategori) return null
+  const ref = tglKirim ? new Date(tglKirim + 'T12:00:00') : new Date()
+  if (Number.isNaN(ref.getTime())) return null
+  const month = ref.getMonth() + 1
+  const year = ref.getFullYear()
+  // Hanya preview-reset jika tahun terakhir SUDAH tercatat & berbeda
+  const nextCounter =
+    kategori.reset_tahunan
+    && kategori.reset_tahun_terakhir != null
+    && Number(kategori.reset_tahun_terakhir) !== year
+      ? 1
+      : (kategori.counter || 0) + 1
+  return kategori.format_nomor
+    .replaceAll('{nomor}', String(nextCounter).padStart(kategori.panjang_nomor, '0'))
+    .replaceAll('{kode}', kategori.kode)
+    .replaceAll('{bulan_romawi}', ROMAN[month])
+    .replaceAll('{bulan}', String(month).padStart(2, '0'))
+    .replaceAll('{tahun}', String(year))
+}
+
+export default function SuratKeluar() {
   const [rows, setRows] = useState([])
+  const [kategoriList, setKategoriList] = useState([])
+  const [tujuanList, setTujuanList] = useState([])
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(null)
   const [form, setForm] = useState(emptyForm)
   const [file, setFile] = useState(null)
+  const [useNewTujuan, setUseNewTujuan] = useState(false)
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('semua')
+  const [kategoriFilter, setKategoriFilter] = useState('semua')
   const [sortBy, setSortBy] = useState('terbaru')
 
   async function load() {
     setLoading(true)
-    const { data } = await supabase.from('surat_masuk').select('*').order('id_surat', { ascending: false })
-    setRows(data ?? [])
+    const [{ data: suratData }, { data: kategoriData }, { data: tujuanData }] = await Promise.all([
+      supabase
+        .from('surat_keluar')
+        .select('*, kategori:id_kategori(nama_kategori, kode)')
+        .order('id_surat', { ascending: false }),
+      supabase.from('kategori_surat_keluar').select('*').order('nama_kategori', { ascending: true }),
+      supabase.from('tujuan_surat').select('*').order('nama_tujuan', { ascending: true }),
+    ])
+    setRows(suratData ?? [])
+    setKategoriList(kategoriData ?? [])
+    setTujuanList(tujuanData ?? [])
     setLoading(false)
   }
 
@@ -43,13 +81,13 @@ export default function SuratMasuk() {
     const q = search.trim().toLowerCase()
     if (q) {
       list = list.filter((r) =>
-        [r.nomor_surat, r.pengirim, r.penerima, r.perihal]
+        [r.nomor_surat, r.tujuan, r.perihal, r.kategori?.nama_kategori]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q))
       )
     }
-    if (statusFilter !== 'semua') {
-      list = list.filter((r) => r.status === statusFilter)
+    if (kategoriFilter !== 'semua') {
+      list = list.filter((r) => String(r.id_kategori) === String(kategoriFilter))
     }
     list.sort((a, b) => {
       switch (sortBy) {
@@ -59,41 +97,54 @@ export default function SuratMasuk() {
           return String(a.nomor_surat || '').localeCompare(String(b.nomor_surat || ''), 'id')
         case 'nomor_desc':
           return String(b.nomor_surat || '').localeCompare(String(a.nomor_surat || ''), 'id')
-        case 'tgl_terima_desc':
-          return String(b.tgl_terima || '').localeCompare(String(a.tgl_terima || ''))
-        case 'tgl_terima_asc':
-          return String(a.tgl_terima || '').localeCompare(String(b.tgl_terima || ''))
-        case 'pengirim':
-          return String(a.pengirim || '').localeCompare(String(b.pengirim || ''), 'id')
-        case 'status':
-          return String(a.status || '').localeCompare(String(b.status || ''))
+        case 'tgl_desc':
+          return String(b.tgl_kirim || '').localeCompare(String(a.tgl_kirim || ''))
+        case 'tgl_asc':
+          return String(a.tgl_kirim || '').localeCompare(String(b.tgl_kirim || ''))
+        case 'kategori':
+          return String(a.kategori?.nama_kategori || '').localeCompare(String(b.kategori?.nama_kategori || ''), 'id')
+        case 'tujuan':
+          return String(a.tujuan || '').localeCompare(String(b.tujuan || ''), 'id')
         case 'terbaru':
         default:
           return (b.id_surat || 0) - (a.id_surat || 0)
       }
     })
     return list
-  }, [rows, search, statusFilter, sortBy])
+  }, [rows, search, kategoriFilter, sortBy])
 
   function openAdd() {
     setForm(emptyForm)
     setFile(null)
+    setUseNewTujuan(false)
     setErrorMsg('')
     setModal('add')
   }
 
   function openEdit(row) {
+    const matches = tujuanList.some((t) => t.nama_tujuan === row.tujuan)
     setForm({
+      id_kategori: row.id_kategori ?? '',
       nomor_surat: row.nomor_surat,
       tgl_kirim: row.tgl_kirim,
-      tgl_terima: row.tgl_terima,
-      pengirim: row.pengirim,
-      penerima: row.penerima,
+      tujuan: row.tujuan,
       perihal: row.perihal,
     })
     setFile(null)
+    setUseNewTujuan(!matches)
     setErrorMsg('')
     setModal({ edit: row })
+  }
+
+  const selectedKategori = kategoriList.find((k) => String(k.id_kategori) === String(form.id_kategori))
+
+  async function ensureTujuanSaved(nama) {
+    if (!nama) return
+    try {
+      await supabase.from('tujuan_surat').upsert({ nama_tujuan: nama }, { onConflict: 'nama_tujuan', ignoreDuplicates: true })
+    } catch {
+      // non-fatal
+    }
   }
 
   async function handleSubmit(e) {
@@ -101,24 +152,50 @@ export default function SuratMasuk() {
     setSaving(true)
     setErrorMsg('')
     try {
+      if (!form.tujuan) throw new Error('Tujuan surat wajib diisi.')
+      if (!form.tgl_kirim) throw new Error('Tanggal kirim wajib diisi.')
+
       if (modal === 'add') {
+        if (!form.id_kategori) throw new Error('Kategori surat wajib dipilih.')
+
+        // Bulan/tahun nomor mengikuti tanggal surat (termasuk backdate)
+        const { data: nomorSurat, error: nomorError } = await supabase.rpc('next_nomor_surat_keluar', {
+          p_kategori_id: Number(form.id_kategori),
+          p_tanggal: form.tgl_kirim,
+        })
+        if (nomorError) throw nomorError
+
         const fileName = file ? await uploadSuratPdf(file) : null
-        const { error } = await supabase
-          .from('surat_masuk')
-          .insert({ ...form, file_surat: fileName, status: 'proses' })
+        const { error } = await supabase.from('surat_keluar').insert({
+          id_kategori: Number(form.id_kategori),
+          nomor_surat: nomorSurat,
+          tgl_kirim: form.tgl_kirim,
+          tujuan: form.tujuan,
+          perihal: form.perihal,
+          file_surat: fileName,
+        })
         if (error) throw error
       } else {
         const row = modal.edit
-        const payload = { ...form }
+        const payload = {
+          id_kategori: form.id_kategori ? Number(form.id_kategori) : null,
+          nomor_surat: form.nomor_surat,
+          tgl_kirim: form.tgl_kirim,
+          tujuan: form.tujuan,
+          perihal: form.perihal,
+        }
         let oldFileToRemove = null
         if (file) {
           payload.file_surat = await uploadSuratPdf(file)
           oldFileToRemove = row.file_surat
         }
-        const { error } = await supabase.from('surat_masuk').update(payload).eq('id_surat', row.id_surat)
+        const { error } = await supabase.from('surat_keluar').update(payload).eq('id_surat', row.id_surat)
         if (error) throw error
         if (oldFileToRemove) await removeSuratFile(oldFileToRemove)
       }
+
+      if (useNewTujuan) await ensureTujuanSaved(form.tujuan)
+
       setModal(null)
       load()
     } catch (err) {
@@ -129,44 +206,37 @@ export default function SuratMasuk() {
   }
 
   async function handleDelete(row) {
-    if (!confirm(`Hapus surat masuk "${row.nomor_surat}"?`)) return
-    const { error } = await supabase.from('surat_masuk').delete().eq('id_surat', row.id_surat)
+    if (!confirm(`Hapus surat keluar "${row.nomor_surat}"?`)) return
+    const { error } = await supabase.from('surat_keluar').delete().eq('id_surat', row.id_surat)
     if (!error) {
       await removeSuratFile(row.file_surat)
       load()
     }
   }
 
-  async function handleToggleStatus(row) {
-    const next = row.status === 'selesai' ? 'proses' : 'selesai'
-    const label = next === 'selesai' ? 'tandai selesai' : 'kembalikan ke proses'
-    if (!confirm(`Yakin ingin ${label} surat "${row.nomor_surat}"?`)) return
-    const { error } = await supabase
-      .from('surat_masuk')
-      .update({ status: next })
-      .eq('id_surat', row.id_surat)
-    if (!error) load()
-  }
-
   return (
     <div>
       <div className="page-header">
-        <h1>Surat Masuk</h1>
-        <button type="button" className="btn btn-primary" onClick={openAdd}>+ Tambah Surat</button>
+        <h1>Surat Keluar</h1>
+        <div className="row-actions">
+          <Link className="btn" to="/pengaturan">Pengaturan</Link>
+          <button type="button" className="btn btn-primary" onClick={openAdd}>+ Tambah Surat</button>
+        </div>
       </div>
 
       <div className="toolbar">
         <input
           className="toolbar-search"
           type="search"
-          placeholder="Cari nomor, pengirim, perihal…"
+          placeholder="Cari nomor, tujuan, perihal…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <select className="year-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-          <option value="semua">Semua status</option>
-          <option value="proses">Proses</option>
-          <option value="selesai">Selesai</option>
+        <select className="year-select" value={kategoriFilter} onChange={(e) => setKategoriFilter(e.target.value)}>
+          <option value="semua">Semua kategori</option>
+          {kategoriList.map((k) => (
+            <option key={k.id_kategori} value={k.id_kategori}>{k.nama_kategori}</option>
+          ))}
         </select>
         <select className="year-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
           {SORT_OPTIONS.map((o) => (
@@ -176,44 +246,86 @@ export default function SuratMasuk() {
         <span className="toolbar-count">{filtered.length} dari {rows.length}</span>
       </div>
 
+      {kategoriList.length > 0 && (
+        <div className="filter-chips">
+          <button
+            type="button"
+            className={`chip${kategoriFilter === 'semua' ? ' chip-active' : ''}`}
+            onClick={() => setKategoriFilter('semua')}
+          >
+            Semua
+          </button>
+          {kategoriList.map((k) => {
+            const count = rows.filter((r) => String(r.id_kategori) === String(k.id_kategori)).length
+            const c = categoryColor(k.nama_kategori)
+            const active = String(kategoriFilter) === String(k.id_kategori)
+            return (
+              <button
+                key={k.id_kategori}
+                type="button"
+                className={`chip${active ? ' chip-active' : ''}`}
+                style={active
+                  ? { background: c.bg, borderColor: c.border, color: c.text }
+                  : { background: c.soft, borderColor: c.border, color: c.text }}
+                onClick={() => setKategoriFilter(String(k.id_kategori))}
+              >
+                <span className="chip-dot" style={{ background: c.text }} />
+                {k.nama_kategori}
+                <span className="chip-count" style={{ background: c.bg, color: c.text }}>{count}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
       <div className="table-wrap table-wrap-scroll">
         <table className="table-sticky-actions">
           <thead>
             <tr>
-              <th>No. Surat</th><th>Tgl Kirim</th><th>Tgl Terima</th><th>Pengirim</th>
-              <th>Penerima</th><th>Perihal</th><th>Status</th><th>File</th>
+              <th>No. Surat</th>
+              <th>Kategori</th>
+              <th>Tgl Kirim</th>
+              <th>Tujuan</th>
+              <th>Perihal</th>
+              <th>File</th>
               <th className="th-actions">Aksi</th>
             </tr>
           </thead>
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={9}><div className="loading-state">Memuat data surat masuk…</div></td>
+                <td colSpan={7}><div className="loading-state">Memuat data surat keluar…</div></td>
               </tr>
             )}
             {!loading && filtered.length === 0 && (
               <tr>
-                <td colSpan={9}>
+                <td colSpan={7}>
                   <div className="empty-state">
                     {rows.length === 0
-                      ? 'Belum ada surat masuk. Klik “+ Tambah Surat” untuk menambahkan.'
+                      ? 'Belum ada surat keluar. Klik “+ Tambah Surat” untuk menambahkan.'
                       : 'Tidak ada data yang cocok dengan filter.'}
                   </div>
                 </td>
               </tr>
             )}
-            {filtered.map((row) => (
+            {filtered.map((row, idx) => {
+              const katName = row.kategori?.nama_kategori
+              const c = katName ? categoryColor(katName) : null
+              return (
               <tr
                 key={row.id_surat}
-                className={row.status === 'selesai' ? 'row-status-selesai' : 'row-status-proses'}
+                className={idx % 2 === 0 ? 'row-even' : 'row-odd'}
+                style={c ? { background: c.soft } : undefined}
               >
                 <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
+                <td>
+                  {katName ? (
+                    <span className="badge-kategori" style={categoryStyle(katName)}>{katName}</span>
+                  ) : '—'}
+                </td>
                 <td>{row.tgl_kirim}</td>
-                <td>{row.tgl_terima}</td>
-                <td>{row.pengirim}</td>
-                <td>{row.penerima}</td>
+                <td>{row.tujuan}</td>
                 <td className="td-perihal">{row.perihal}</td>
-                <td><StatusBadge status={row.status} /></td>
                 <td>
                   {row.file_surat ? (
                     <a className="file-link" href={suratFileUrl(row.file_surat)} target="_blank" rel="noreferrer">Lihat PDF</a>
@@ -221,38 +333,93 @@ export default function SuratMasuk() {
                     <span className="muted-text">—</span>
                   )}
                 </td>
-                <td className="row-actions td-actions">
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${row.status === 'selesai' ? '' : 'btn-success'}`}
-                    onClick={() => handleToggleStatus(row)}
-                    title={row.status === 'selesai' ? 'Kembalikan ke proses' : 'Tandai selesai'}
-                  >
-                    {row.status === 'selesai' ? 'Proses' : 'Selesai'}
-                  </button>
+                <td className="row-actions td-actions" style={c ? { background: c.soft } : undefined}>
                   <button type="button" className="btn btn-sm" onClick={() => openEdit(row)}>Ubah</button>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(row)}>Hapus</button>
                 </td>
               </tr>
-            ))}
+            )})}
           </tbody>
         </table>
       </div>
 
       {modal && (
-        <Modal title={modal === 'add' ? 'Tambah Surat Masuk' : 'Ubah Surat Masuk'} onClose={() => setModal(null)}>
+        <Modal title={modal === 'add' ? 'Tambah Surat Keluar' : 'Ubah Surat Keluar'} onClose={() => setModal(null)}>
           <form onSubmit={handleSubmit} className="form-grid">
             {errorMsg && <div className="alert alert-error">{errorMsg}</div>}
-            <label>Nomor Surat</label>
-            <input required value={form.nomor_surat} onChange={(e) => setForm({ ...form, nomor_surat: e.target.value })} />
+
+            <label>Kategori Surat</label>
+            <select required value={form.id_kategori} onChange={(e) => setForm({ ...form, id_kategori: e.target.value })}>
+              <option value="">-- Pilih Kategori --</option>
+              {kategoriList.map((k) => <option key={k.id_kategori} value={k.id_kategori}>{k.nama_kategori}</option>)}
+            </select>
+            {kategoriList.length === 0 && (
+              <div className="hint-text">
+                Belum ada kategori. Buat dulu di halaman <Link to="/pengaturan">Pengaturan</Link>.
+              </div>
+            )}
+
             <label>Tanggal Kirim</label>
-            <input type="date" required value={form.tgl_kirim} onChange={(e) => setForm({ ...form, tgl_kirim: e.target.value })} />
-            <label>Tanggal Terima</label>
-            <input type="date" required value={form.tgl_terima} onChange={(e) => setForm({ ...form, tgl_terima: e.target.value })} />
-            <label>Pengirim</label>
-            <input required value={form.pengirim} onChange={(e) => setForm({ ...form, pengirim: e.target.value })} />
-            <label>Penerima</label>
-            <input required value={form.penerima} onChange={(e) => setForm({ ...form, penerima: e.target.value })} />
+            <input
+              type="date"
+              required
+              value={form.tgl_kirim}
+              onChange={(e) => setForm({ ...form, tgl_kirim: e.target.value })}
+            />
+
+            {modal === 'add' ? (
+              selectedKategori && form.tgl_kirim && (
+                <div className="hint-text">
+                  Perkiraan nomor surat: <code>{previewNomor(selectedKategori, form.tgl_kirim)}</code>
+                  <br />
+                  <span className="muted-text">Bulan &amp; tahun mengikuti tanggal kirim (termasuk backdate).</span>
+                </div>
+              )
+            ) : (
+              <>
+                <label>Nomor Surat</label>
+                <input required value={form.nomor_surat} onChange={(e) => setForm({ ...form, nomor_surat: e.target.value })} />
+              </>
+            )}
+
+            <label>Tujuan Surat</label>
+            {!useNewTujuan ? (
+              <>
+                <select
+                  required
+                  value={tujuanList.some((t) => t.nama_tujuan === form.tujuan) ? form.tujuan : ''}
+                  onChange={(e) => {
+                    if (e.target.value === NEW_TUJUAN_VALUE) {
+                      setUseNewTujuan(true)
+                      setForm({ ...form, tujuan: '' })
+                    } else {
+                      setForm({ ...form, tujuan: e.target.value })
+                    }
+                  }}
+                >
+                  <option value="">-- Pilih Tujuan --</option>
+                  {tujuanList.map((t) => <option key={t.id_tujuan} value={t.nama_tujuan}>{t.nama_tujuan}</option>)}
+                  <option value={NEW_TUJUAN_VALUE}>+ Tambah tujuan baru…</option>
+                </select>
+              </>
+            ) : (
+              <>
+                <input
+                  required
+                  autoFocus
+                  value={form.tujuan}
+                  onChange={(e) => setForm({ ...form, tujuan: e.target.value })}
+                  placeholder="Ketik nama tujuan baru"
+                />
+                {tujuanList.length > 0 && (
+                  <button type="button" className="btn btn-sm" onClick={() => { setUseNewTujuan(false); setForm({ ...form, tujuan: '' }) }}>
+                    ← Pilih dari daftar
+                  </button>
+                )}
+                <div className="hint-text">Tujuan baru ini akan otomatis ditambahkan ke daftar untuk dipakai lagi nanti.</div>
+              </>
+            )}
+
             <label>Perihal</label>
             <input required value={form.perihal} onChange={(e) => setForm({ ...form, perihal: e.target.value })} />
             <label>File Surat (PDF) — opsional{modal !== 'add' ? ', kosongkan bila tidak diganti' : ''}</label>
