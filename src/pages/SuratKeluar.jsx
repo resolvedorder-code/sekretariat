@@ -308,15 +308,15 @@ export default function SuratKeluar() {
                 </td>
               </tr>
             )}
-            {filtered.map((row, idx) => {
-              const katName = row.kategori?.nama_kategori
-              const c = katName ? categoryColor(katName) : null
-              return (
-              <tr
-                key={row.id_surat}
-                className={idx % 2 === 0 ? 'row-even' : 'row-odd'}
-                style={c ? { background: c.soft } : undefined}
-              >
+          {filtered.map((row, idx) => (
+  <tr
+    key={row.id_surat}
+    style={{
+      background: row.status === 'selesai' 
+        ? 'rgba(16, 185, 129, 0.08)' 
+        : idx % 2 === 0 ? 'rgba(14, 165, 233, 0.04)' : 'rgba(99, 102, 241, 0.04)'
+    }}
+  >
                 <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                 <td>
                   {katName ? (
