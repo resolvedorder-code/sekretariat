@@ -1,15 +1,6 @@
-import { NavLink, useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth'
+import { NavLink } from 'react-router-dom'
 
 export default function Layout({ children }) {
-  const { user, logout } = useAuth()
-  const navigate = useNavigate()
-
-  function handleLogout() {
-    logout()
-    navigate('/login')
-  }
-
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -41,14 +32,11 @@ export default function Layout({ children }) {
           </nav>
 
           <div className="user-box">
-            <div className="user-avatar">{user?.nama_pegawai?.[0] || 'U'}</div>
+            <div className="user-avatar">A</div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="user-name">{user?.nama_pegawai || 'User'}</div>
-              <div className="user-role">Admin</div>
+              <div className="user-name">Admin</div>
+              <div className="user-role">Pengguna</div>
             </div>
-            <button type="button" className="btn btn-sm" onClick={handleLogout} style={{ padding: '0.25rem 0.5rem' }}>
-              Keluar
-            </button>
           </div>
         </div>
       </aside>
