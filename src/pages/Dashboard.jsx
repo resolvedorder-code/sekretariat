@@ -8,16 +8,20 @@ export default function Dashboard() {
 
   useEffect(() => {
     async function load() {
-      const [masuk, keluar, hsse] = await Promise.all([
-        supabase.from('surat_masuk').select('id_surat', { count: 'exact', head: true }),
-        supabase.from('surat_keluar').select('id_surat', { count: 'exact', head: true }),
-        supabase.from('surat_hsse').select('id_surat', { count: 'exact', head: true }),
-      ])
-      setStats({
-        masuk: masuk.count ?? 0,
-        keluar: keluar.count ?? 0,
-        hsse: hsse.count ?? 0,
-      })
+      try {
+        const [masuk, keluar, hsse] = await Promise.all([
+          supabase.from('surat_masuk').select('id_surat', { count: 'exact', head: true }),
+          supabase.from('surat_keluar').select('id_surat', { count: 'exact', head: true }),
+          supabase.from('surat_hsse').select('id_surat', { count: 'exact', head: true }).catch(() => ({ count: 0 })),
+        ])
+        setStats({
+          masuk: masuk.count ?? 0,
+          keluar: keluar.count ?? 0,
+          hsse: hsse.count ?? 0,
+        })
+      } catch (e) {
+        console.error(e)
+      }
       setLoading(false)
     }
     load()
