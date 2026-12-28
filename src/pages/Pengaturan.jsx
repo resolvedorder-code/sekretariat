@@ -38,6 +38,107 @@ function previewNomor(row) {
     .replaceAll('{tahun}', String(now.getFullYear()))
 }
 
+function NamaMaster({ table, idCol, title, hint }) {
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [modal, setModal] = useState(null)
+  const [nama, setNama] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function load() {
+    setLoading(true)
+    const { data } = await supabase.from(table).select('*').order('nama', { ascending: true })
+    setRows(Array.isArray(data) ? data : [])
+    setLoading(false)
+  }
+
+  useEffect(() => { load() }, [])
+
+  function openAdd() {
+    setNama('')
+    setError('')
+    setModal('add')
+  }
+
+  function openEdit(row) {
+    setNama(row.nama || '')
+    setError('')
+    setModal({ edit: row })
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      const clean = nama.trim()
+      if (!clean) throw new Error('Nama wajib diisi.')
+      if (modal === 'add') {
+        const { error: insertError } = await supabase.from(table).insert({ nama: clean })
+        if (insertError) throw insertError
+      } else {
+        const { error: updateError } = await supabase.from(table).update({ nama: clean }).eq(idCol, modal.edit[idCol])
+        if (updateError) throw updateError
+      }
+      setModal(null)
+      load()
+    } catch (err) {
+      setError(err.message || 'Gagal menyimpan')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete(row) {
+    if (!confirm(`Hapus "${row.nama}"?`)) return
+    const { error: deleteError } = await supabase.from(table).delete().eq(idCol, row[idCol])
+    if (deleteError) {
+      alert(deleteError.message || 'Gagal menghapus')
+      return
+    }
+    load()
+  }
+
+  return (
+    <>
+      <div className="page-header section-header-spaced">
+        <h2 className="section-title">{title}</h2>
+        <button className="btn btn-primary" onClick={openAdd}>+ Tambah</button>
+      </div>
+      <p className="hint-text">{hint}</p>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Nama</th><th></th></tr></thead>
+          <tbody>
+            {loading && <tr><td colSpan={2}>Memuat…</td></tr>}
+            {!loading && rows.length === 0 && <tr><td colSpan={2}>Belum ada data.</td></tr>}
+            {rows.map((row) => (
+              <tr key={row[idCol]}>
+                <td>{row.nama}</td>
+                <td className="row-actions td-actions">
+                  <button type="button" className="btn btn-sm" onClick={() => openEdit(row)}>Ubah</button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(row)}>Hapus</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {modal && (
+        <Modal title={modal === 'add' ? `Tambah ${title}` : `Ubah ${title}`} onClose={() => setModal(null)}>
+          <form onSubmit={handleSubmit} className="form-grid">
+            {error && <div className="alert alert-error">{error}</div>}
+            <label>Nama</label>
+            <input required value={nama} onChange={(e) => setNama(e.target.value)} />
+            <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</button>
+          </form>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 export default function Pengaturan() {
   // --- Kategori & nomor surat ---
   const [kategoriRows, setKategoriRows] = useState([])
@@ -535,8 +636,7 @@ export default function Pengaturan() {
       </div>
 
       <p className="hint-text">
-        Daftar tujuan ini akan muncul sebagai pilihan otomatis saat menambah Surat Keluar,
-        supaya tidak perlu mengetik ulang nama tujuan yang sama setiap kali.
+        Daftar tujuan ini dipakai di Surat Keluar dan Surat HSSE.
       </p>
 
       <div className="table-wrap">
@@ -571,6 +671,19 @@ export default function Pengaturan() {
           </form>
         </Modal>
       )}
+
+      <NamaMaster
+        table="penyusun"
+        idCol="id_penyusun"
+        title="Penyusun HSSE"
+        hint="Nama di sini muncul sebagai pilihan penyusun saat membuat Surat HSSE. Boleh dipilih lebih dari satu orang."
+      />
+      <NamaMaster
+        table="persetujuan"
+        idCol="id_persetujuan"
+        title="Persetujuan HSSE"
+        hint="Nama di sini muncul sebagai pilihan persetujuan saat membuat Surat HSSE. Boleh dipilih lebih dari satu orang."
+      />
     </div>
   )
 }

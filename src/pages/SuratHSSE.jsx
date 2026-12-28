@@ -5,7 +5,17 @@ import Modal from '../components/Modal'
 import NomorSuratLink from '../components/NomorSuratLink'
 import { categoryColor, categoryStyle } from '../categoryColors'
 
-const emptyForm = { id_kategori: '', nomor_surat: '', tgl_kirim: '', tujuan: '', perihal: '' }
+const TINGKAT = ['I', 'II', 'III', 'IV']
+const emptyForm = {
+  id_kategori: '',
+  nomor_surat: '',
+  tgl_kirim: '',
+  tujuan: '',
+  perihal: '',
+  tingkat: 'I',
+  penyusun_ids: [],
+  persetujuan_ids: [],
+}
 const NEW_TUJUAN_VALUE = '__new__'
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
 
@@ -29,10 +39,57 @@ function previewNomor(kategori, tglKirim) {
     .replaceAll('{tahun}', String(year))
 }
 
+function asRows(result) {
+  if (Array.isArray(result?.data)) return result.data
+  if (Array.isArray(result)) return result
+  return []
+}
+
+function PeoplePicker({ label, people, idKey, selected, onChange }) {
+  const nameOf = (id) => people.find((p) => String(p[idKey]) === String(id))?.nama || id
+  return (
+    <>
+      <label>{label}</label>
+      <select
+        value=""
+        onChange={(e) => {
+          const id = e.target.value
+          if (!id || selected.some((x) => String(x) === String(id))) return
+          onChange([...selected, id])
+        }}
+      >
+        <option value="">+ Tambah {label.toLowerCase()}</option>
+        {people.map((p) => (
+          <option key={p[idKey]} value={p[idKey]}>{p.nama}</option>
+        ))}
+      </select>
+      {people.length === 0 && (
+        <div className="hint-text">Belum ada data. Tambahkan di halaman <Link to="/pengaturan">Pengaturan</Link>.</div>
+      )}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {selected.map((id) => (
+          <button
+            key={id}
+            type="button"
+            className="btn btn-sm"
+            onClick={() => onChange(selected.filter((x) => String(x) !== String(id)))}
+          >
+            {nameOf(id)} ×
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
 export default function SuratHSSE() {
   const [rows, setRows] = useState([])
   const [kategoriList, setKategoriList] = useState([])
   const [tujuanList, setTujuanList] = useState([])
+  const [penyusunList, setPenyusunList] = useState([])
+  const [persetujuanList, setPersetujuanList] = useState([])
+  const [linkPenyusun, setLinkPenyusun] = useState([])
+  const [linkPersetujuan, setLinkPersetujuan] = useState([])
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(null)
   const [form, setForm] = useState(emptyForm)
@@ -44,15 +101,23 @@ export default function SuratHSSE() {
 
   async function load() {
     setLoading(true)
-    const [{ data: suratData, error: suratError }, { data: kategoriData }, { data: tujuanData }] = await Promise.all([
+    const [surat, kategori, tujuan, penyusun, persetujuan, relasiPenyusun, relasiSetuju] = await Promise.all([
       supabase.from('surat_hsse').select('*').order('id_surat', { ascending: false }),
       supabase.from('kategori_surat_hsse').select('*').order('nama_kategori', { ascending: true }),
-      supabase.from('tujuan_surat_hsse').select('*').order('nama_tujuan', { ascending: true }),
+      supabase.from('tujuan_surat').select('*').order('nama_tujuan', { ascending: true }),
+      supabase.from('penyusun').select('*').order('nama', { ascending: true }),
+      supabase.from('persetujuan').select('*').order('nama', { ascending: true }),
+      supabase.from('surat_hsse_penyusun').select('*'),
+      supabase.from('surat_hsse_persetujuan').select('*'),
     ])
-    if (suratError) setErrorMsg(suratError.message || 'Gagal memuat data')
-    setRows(Array.isArray(suratData) ? suratData : [])
-    setKategoriList(Array.isArray(kategoriData) ? kategoriData : [])
-    setTujuanList(Array.isArray(tujuanData) ? tujuanData : [])
+    if (surat?.error) setErrorMsg(surat.error.message || 'Gagal memuat data')
+    setRows(asRows(surat))
+    setKategoriList(asRows(kategori))
+    setTujuanList(asRows(tujuan))
+    setPenyusunList(asRows(penyusun))
+    setPersetujuanList(asRows(persetujuan))
+    setLinkPenyusun(asRows(relasiPenyusun))
+    setLinkPersetujuan(asRows(relasiSetuju))
     setLoading(false)
   }
 
@@ -64,12 +129,29 @@ export default function SuratHSSE() {
     return map
   }, [kategoriList])
 
+  const penyusunName = useMemo(() => {
+    const map = new Map(penyusunList.map((p) => [String(p.id_penyusun), p.nama]))
+    return map
+  }, [penyusunList])
+
+  const persetujuanName = useMemo(() => {
+    const map = new Map(persetujuanList.map((p) => [String(p.id_persetujuan), p.nama]))
+    return map
+  }, [persetujuanList])
+
+  function namesFor(links, suratId, idKey, dict) {
+    return links
+      .filter((link) => String(link.id_surat) === String(suratId))
+      .map((link) => dict.get(String(link[idKey])))
+      .filter(Boolean)
+  }
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return rows
     return rows.filter((r) => {
       const kategori = kategoriById.get(String(r.id_kategori))
-      return [r.nomor_surat, r.tujuan, r.perihal, kategori?.nama_kategori]
+      return [r.nomor_surat, r.tujuan, r.perihal, r.tingkat, kategori?.nama_kategori]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     })
@@ -91,6 +173,9 @@ export default function SuratHSSE() {
       tgl_kirim: row.tgl_kirim || '',
       tujuan: row.tujuan || '',
       perihal: row.perihal || '',
+      tingkat: row.tingkat || 'I',
+      penyusun_ids: linkPenyusun.filter((l) => String(l.id_surat) === String(row.id_surat)).map((l) => String(l.id_penyusun)),
+      persetujuan_ids: linkPersetujuan.filter((l) => String(l.id_surat) === String(row.id_surat)).map((l) => String(l.id_persetujuan)),
     })
     setFile(null)
     setUseNewTujuan(!matches)
@@ -102,7 +187,22 @@ export default function SuratHSSE() {
 
   async function ensureTujuanSaved(nama) {
     if (!nama) return
-    await supabase.from('tujuan_surat_hsse').upsert({ nama_tujuan: nama }, { onConflict: 'nama_tujuan', ignoreDuplicates: true })
+    await supabase.from('tujuan_surat').upsert({ nama_tujuan: nama }, { onConflict: 'nama_tujuan', ignoreDuplicates: true })
+  }
+
+  async function savePeople(suratId) {
+    const dropPenyusun = await supabase.from('surat_hsse_penyusun').delete().eq('id_surat', suratId)
+    if (dropPenyusun?.error) throw dropPenyusun.error
+    const dropSetuju = await supabase.from('surat_hsse_persetujuan').delete().eq('id_surat', suratId)
+    if (dropSetuju?.error) throw dropSetuju.error
+    for (const id of form.penyusun_ids) {
+      const { error } = await supabase.from('surat_hsse_penyusun').insert({ id_surat: suratId, id_penyusun: Number(id) })
+      if (error) throw error
+    }
+    for (const id of form.persetujuan_ids) {
+      const { error } = await supabase.from('surat_hsse_persetujuan').insert({ id_surat: suratId, id_persetujuan: Number(id) })
+      if (error) throw error
+    }
   }
 
   async function handleSubmit(e) {
@@ -112,6 +212,7 @@ export default function SuratHSSE() {
     try {
       if (!form.tujuan) throw new Error('Tujuan surat wajib diisi.')
       if (!form.tgl_kirim) throw new Error('Tanggal kirim wajib diisi.')
+      if (!form.tingkat) throw new Error('Tingkat wajib dipilih.')
 
       if (modal === 'add') {
         if (!form.id_kategori) throw new Error('Kategori surat wajib dipilih.')
@@ -123,15 +224,17 @@ export default function SuratHSSE() {
         if (!nomorSurat) throw new Error('Nomor surat HSSE gagal dibuat. Periksa kategori di Pengaturan.')
 
         const fileName = file ? await uploadSuratPdf(file) : null
-        const { error } = await supabase.from('surat_hsse').insert({
+        const { data, error } = await supabase.from('surat_hsse').insert({
           id_kategori: Number(form.id_kategori),
           nomor_surat: nomorSurat,
           tgl_kirim: form.tgl_kirim,
           tujuan: form.tujuan,
           perihal: form.perihal,
+          tingkat: form.tingkat,
           file_surat: fileName,
         })
         if (error) throw error
+        await savePeople(data.id_surat)
       } else {
         const row = modal.edit
         const payload = {
@@ -140,6 +243,7 @@ export default function SuratHSSE() {
           tgl_kirim: form.tgl_kirim,
           tujuan: form.tujuan,
           perihal: form.perihal,
+          tingkat: form.tingkat,
         }
         let oldFileToRemove = null
         if (file) {
@@ -148,6 +252,7 @@ export default function SuratHSSE() {
         }
         const { error } = await supabase.from('surat_hsse').update(payload).eq('id_surat', row.id_surat)
         if (error) throw error
+        await savePeople(row.id_surat)
         if (oldFileToRemove) await removeSuratFile(oldFileToRemove)
       }
 
@@ -163,6 +268,8 @@ export default function SuratHSSE() {
 
   async function handleDelete(row) {
     if (!confirm(`Hapus surat HSSE "${row.nomor_surat}"?`)) return
+    await supabase.from('surat_hsse_penyusun').delete().eq('id_surat', row.id_surat)
+    await supabase.from('surat_hsse_persetujuan').delete().eq('id_surat', row.id_surat)
     const { error } = await supabase.from('surat_hsse').delete().eq('id_surat', row.id_surat)
     if (error) {
       alert(error.message || 'Gagal menghapus')
@@ -194,7 +301,7 @@ export default function SuratHSSE() {
         <div className="empty-state">
           Belum ada surat HSSE. Klik “+ Tambah Surat” untuk membuat.
           <br />
-          <small>Kategori dan format nomor diatur di <Link to="/pengaturan">Pengaturan</Link>.</small>
+          <small>Kategori, penyusun, dan persetujuan diatur di <Link to="/pengaturan">Pengaturan</Link>.</small>
         </div>
       )}
 
@@ -204,9 +311,12 @@ export default function SuratHSSE() {
             <thead>
               <tr>
                 <th>No. Surat</th>
+                <th>Tingkat</th>
                 <th>Tanggal</th>
                 <th>Kategori</th>
                 <th>Tujuan</th>
+                <th>Penyusun</th>
+                <th>Persetujuan</th>
                 <th>Perihal</th>
                 <th>File</th>
                 <th className="th-actions">Aksi</th>
@@ -216,9 +326,12 @@ export default function SuratHSSE() {
               {filtered.map((row) => {
                 const kategori = kategoriById.get(String(row.id_kategori))
                 const c = kategori ? categoryColor(kategori.nama_kategori) : null
+                const penyusun = namesFor(linkPenyusun, row.id_surat, 'id_penyusun', penyusunName)
+                const persetujuan = namesFor(linkPersetujuan, row.id_surat, 'id_persetujuan', persetujuanName)
                 return (
                   <tr key={row.id_surat} style={c ? { background: c.soft } : undefined}>
                     <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
+                    <td>{row.tingkat ? `Tingkat ${row.tingkat}` : '—'}</td>
                     <td>{row.tgl_kirim || '—'}</td>
                     <td>
                       {kategori
@@ -226,6 +339,8 @@ export default function SuratHSSE() {
                         : '—'}
                     </td>
                     <td>{row.tujuan}</td>
+                    <td>{penyusun.join(', ') || '—'}</td>
+                    <td>{persetujuan.join(', ') || '—'}</td>
                     <td>{row.perihal}</td>
                     <td>
                       {row.file_surat
@@ -248,6 +363,11 @@ export default function SuratHSSE() {
         <Modal title={modal === 'add' ? 'Tambah Surat HSSE' : 'Ubah Surat HSSE'} onClose={() => setModal(null)}>
           <form onSubmit={handleSubmit} className="form-grid">
             {errorMsg && <div className="alert alert-error">{errorMsg}</div>}
+
+            <label>Tingkat</label>
+            <select required value={form.tingkat} onChange={(e) => setForm({ ...form, tingkat: e.target.value })}>
+              {TINGKAT.map((t) => <option key={t} value={t}>Tingkat {t}</option>)}
+            </select>
 
             <label>Kategori Surat</label>
             <select required value={form.id_kategori} onChange={(e) => setForm({ ...form, id_kategori: e.target.value })}>
@@ -304,6 +424,22 @@ export default function SuratHSSE() {
                 )}
               </>
             )}
+            <div className="hint-text">Daftar tujuan sama dengan Surat Keluar.</div>
+
+            <PeoplePicker
+              label="Penyusun"
+              people={penyusunList}
+              idKey="id_penyusun"
+              selected={form.penyusun_ids}
+              onChange={(ids) => setForm({ ...form, penyusun_ids: ids })}
+            />
+            <PeoplePicker
+              label="Persetujuan"
+              people={persetujuanList}
+              idKey="id_persetujuan"
+              selected={form.persetujuan_ids}
+              onChange={(ids) => setForm({ ...form, persetujuan_ids: ids })}
+            />
 
             <label>Perihal</label>
             <input required value={form.perihal} onChange={(e) => setForm({ ...form, perihal: e.target.value })} />
