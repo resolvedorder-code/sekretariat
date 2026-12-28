@@ -15,14 +15,19 @@ export default function Rekap() {
   const [tahun, setTahun] = useState('semua')
 
   useEffect(() => {
-    async function load() {
-      setLoading(true)
-      const { data } = await supabase
-        .from('surat_keluar')
-        .select('*, kategori:id_kategori(nama_kategori, kode)')
-        .order('tgl_kirim', { ascending: false })
-      setRows(data ?? [])
-      setLoading(false)
+async function load() {
+  setLoading(true)
+  const [{ data: suratData }, { data: kategoriData }] = await Promise.all([
+    supabase.from('surat_keluar').select('*').order('tgl_kirim', { ascending: false }),
+    supabase.from('kategori_surat_keluar').select('id_kategori, nama_kategori, kode'),
+  ])
+  const kategoriMap = Object.fromEntries((kategoriData ?? []).map(k => [k.id_kategori, k]))
+  const enriched = (suratData ?? []).map(row => ({
+    ...row,
+    kategori: kategoriMap[row.id_kategori] || null,
+  }))
+  setRows(enriched)
+  setLoading(false)
     }
     load()
   }, [])
