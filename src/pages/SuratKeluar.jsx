@@ -21,14 +21,12 @@ const SORT_OPTIONS = [
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
 
-/** Preview nomor berdasarkan tanggal surat (bukan hari ini) agar backdate akurat */
 function previewNomor(kategori, tglKirim) {
   if (!kategori) return null
   const ref = tglKirim ? new Date(tglKirim + 'T12:00:00') : new Date()
   if (Number.isNaN(ref.getTime())) return null
   const month = ref.getMonth() + 1
   const year = ref.getFullYear()
-  // Hanya preview-reset jika tahun terakhir SUDAH tercatat & berbeda
   const nextCounter =
     kategori.reset_tahunan
     && kategori.reset_tahun_terakhir != null
@@ -61,14 +59,16 @@ export default function SuratKeluar() {
   async function load() {
     setLoading(true)
     const [{ data: suratData }, { data: kategoriData }, { data: tujuanData }] = await Promise.all([
-      supabase
-        .from('surat_keluar')
-        .select('*, kategori:id_kategori(nama_kategori, kode)')
-        .order('id_surat', { ascending: false }),
+      supabase.from('surat_keluar').select('*').order('id_surat', { ascending: false }),
       supabase.from('kategori_surat_keluar').select('*').order('nama_kategori', { ascending: true }),
       supabase.from('tujuan_surat').select('*').order('nama_tujuan', { ascending: true }),
     ])
-    setRows(suratData ?? [])
+    const kategoriMap = Object.fromEntries((kategoriData ?? []).map(k => [k.id_kategori, k]))
+    const enriched = (suratData ?? []).map(row => ({
+      ...row,
+      kategori: kategoriMap[row.id_kategori] || null,
+    }))
+    setRows(enriched)
     setKategoriList(kategoriData ?? [])
     setTujuanList(tujuanData ?? [])
     setLoading(false)
@@ -158,7 +158,6 @@ export default function SuratKeluar() {
       if (modal === 'add') {
         if (!form.id_kategori) throw new Error('Kategori surat wajib dipilih.')
 
-        // Bulan/tahun nomor mengikuti tanggal surat (termasuk backdate)
         const { data: nomorSurat, error: nomorError } = await supabase.rpc('next_nomor_surat_keluar', {
           p_kategori_id: Number(form.id_kategori),
           p_tanggal: form.tgl_kirim,
@@ -308,15 +307,14 @@ export default function SuratKeluar() {
                 </td>
               </tr>
             )}
-          {filtered.map((row, idx) => (
-  <tr
-    key={row.id_surat}
-    style={{
-      background: row.status === 'selesai' 
-        ? 'rgba(16, 185, 129, 0.08)' 
-        : idx % 2 === 0 ? 'rgba(14, 165, 233, 0.04)' : 'rgba(99, 102, 241, 0.04)'
-    }}
-  >
+            {filtered.map((row, idx) => {
+              const katName = row.kategori?.nama_kategori
+              const c = katName ? categoryColor(katName) : null
+              return (
+              <tr
+                key={row.id_surat}
+                style={c ? { background: c.soft } : { background: idx % 2 === 0 ? '#f8fafc' : '#ffffff' }}
+              >
                 <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                 <td>
                   {katName ? (
@@ -372,7 +370,7 @@ export default function SuratKeluar() {
                 <div className="hint-text">
                   Perkiraan nomor surat: <code>{previewNomor(selectedKategori, form.tgl_kirim)}</code>
                   <br />
-                  <span className="muted-text">Bulan &amp; tahun mengikuti tanggal kirim (termasuk backdate).</span>
+                  <span className="muted-text">Bulan & tahun mengikuti tanggal kirim (termasuk backdate).</span>
                 </div>
               )
             ) : (

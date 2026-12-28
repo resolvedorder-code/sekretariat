@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../apiClient'
 import NomorSuratLink from '../components/NomorSuratLink'
-import { categoryColor, categoryStyle } from '../categoryColors'
+import { categoryColor } from '../categoryColors'
 
 const TANPA_KATEGORI = 'Tanpa Kategori'
 
@@ -15,19 +15,19 @@ export default function Rekap() {
   const [tahun, setTahun] = useState('semua')
 
   useEffect(() => {
-async function load() {
-  setLoading(true)
-  const [{ data: suratData }, { data: kategoriData }] = await Promise.all([
-    supabase.from('surat_keluar').select('*').order('tgl_kirim', { ascending: false }),
-    supabase.from('kategori_surat_keluar').select('id_kategori, nama_kategori, kode'),
-  ])
-  const kategoriMap = Object.fromEntries((kategoriData ?? []).map(k => [k.id_kategori, k]))
-  const enriched = (suratData ?? []).map(row => ({
-    ...row,
-    kategori: kategoriMap[row.id_kategori] || null,
-  }))
-  setRows(enriched)
-  setLoading(false)
+    async function load() {
+      setLoading(true)
+      const [{ data: suratData }, { data: kategoriData }] = await Promise.all([
+        supabase.from('surat_keluar').select('*').order('tgl_kirim', { ascending: false }),
+        supabase.from('kategori_surat_keluar').select('id_kategori, nama_kategori, kode'),
+      ])
+      const kategoriMap = Object.fromEntries((kategoriData ?? []).map(k => [k.id_kategori, k]))
+      const enriched = (suratData ?? []).map(row => ({
+        ...row,
+        kategori: kategoriMap[row.id_kategori] || null,
+      }))
+      setRows(enriched)
+      setLoading(false)
     }
     load()
   }, [])
@@ -123,17 +123,17 @@ async function load() {
           {grouped.map(([nama, items]) => {
             const c = categoryColor(nama)
             return (
-            <div className="rekap-group" key={nama} style={{ borderColor: c.border }}>
-              <div className="rekap-group-header" style={{ background: c.soft, borderBottomColor: c.border }}>
-                <h2 style={{ color: c.text }}>{nama}</h2>
-                <span className="rekap-count" style={{ background: c.bg, color: c.text }}>{items.length} surat</span>
+            <div className="rekap-group" key={nama} style={{ borderColor: c.border, marginBottom: '1.5rem' }}>
+              <div className="rekap-group-header" style={{ background: c.soft, borderBottomColor: c.border, padding: '0.75rem 1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h2 style={{ color: c.text, margin: 0 }}>{nama}</h2>
+                <span className="rekap-count" style={{ background: c.bg, color: c.text, padding: '0.2rem 0.6rem', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 600 }}>{items.length} surat</span>
               </div>
               <div className="table-wrap" style={{ border: 'none', borderRadius: 0, boxShadow: 'none' }}>
                 <table>
                   <thead><tr><th>Nomor Surat</th><th>Tgl Kirim</th><th>Tujuan</th><th>Perihal</th></tr></thead>
                   <tbody>
-                    {items.map((row) => (
-                      <tr key={row.id_surat} style={{ background: c.soft }}>
+                    {items.map((row, idx) => (
+                      <tr key={row.id_surat} style={{ background: idx % 2 === 0 ? c.soft : 'transparent' }}>
                         <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                         <td>{row.tgl_kirim}</td>
                         <td>{row.tujuan}</td>
