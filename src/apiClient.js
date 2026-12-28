@@ -141,8 +141,8 @@ export const supabase = {
 
 // RPC
 export async function rpc(name, params) {
-  if (name === 'next_nomor_surat_keluar') {
-    const res = await request('/api/rpc/next_nomor_surat_keluar', {
+  if (name === 'next_nomor_surat_keluar' || name === 'next_nomor_surat_hsse') {
+    const res = await request('/api/rpc/' + name, {
       method: 'POST',
       body: JSON.stringify(params),
     })
