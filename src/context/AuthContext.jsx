@@ -93,8 +93,8 @@ export function AuthProvider({ children }) {
 
       const next = {
         ...pegawaiRow,
-        nama_jabatan: 'Sekretariat',
-        level: 1,
+        nama_jabatan: jabatanRow?.nama_jabatan || 'Sekretariat',
+        level: jabatanRow?.level ?? 1,
       }
       setUser(next)
       setError(null)
