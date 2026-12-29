@@ -43,14 +43,19 @@ export function from(table) {
     },
     maybeSingle() {
       state.limit = 1
-      return builder.execute().then(rows => ({ data: rows[0] || null, error: null }))
+      return builder.execute()
+        .then((rows) => ({ data: Array.isArray(rows) ? (rows[0] || null) : null, error: null }))
+        .catch((err) => ({ data: null, error: err }))
     },
     single() {
       state.limit = 1
-      return builder.execute().then(rows => {
-        if (!rows.length) throw new Error('Tidak ditemukan')
-        return { data: rows[0], error: null }
-      })
+      return builder.execute()
+        .then((rows) => {
+          const list = Array.isArray(rows) ? rows : []
+          if (!list.length) return { data: null, error: new Error('Tidak ditemukan') }
+          return { data: list[0], error: null }
+        })
+        .catch((err) => ({ data: null, error: err }))
     },
     async execute() {
       if (state.isCount) {
@@ -164,8 +169,9 @@ export async function uploadSuratPdf(file) {
   const form = new FormData()
   form.append('file', file)
   const res = await fetch(API_BASE + '/api/upload', { method: 'POST', body: form })
-  if (!res.ok) throw new Error('Upload gagal')
-  const data = await res.json()
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || 'Upload gagal')
+  if (!data.fileName) throw new Error('Server tidak mengembalikan nama file')
   return data.fileName
 }
 
@@ -182,8 +188,9 @@ export async function uploadProfilPhoto(file) {
   const form = new FormData()
   form.append('file', file)
   const res = await fetch(API_BASE + '/api/upload', { method: 'POST', body: form })
-  if (!res.ok) throw new Error('Upload foto gagal')
-  const data = await res.json()
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || 'Upload foto gagal')
+  if (!data.fileName) throw new Error('Server tidak mengembalikan nama file')
   return data.fileName
 }
 
