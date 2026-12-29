@@ -37,7 +37,7 @@ export function AuthProvider({ children }) {
       if (jabatanRow) {
         const { data, error: pegawaiError } = await supabase
           .from('pegawai')
-          .select('id_pegawai, nik, nama_pegawai, id_jabatan, foto_profil')
+          .select('*')
           .eq('id_jabatan', jabatanRow.id_jabatan)
           .limit(1)
           .maybeSingle()
@@ -46,7 +46,7 @@ export function AuthProvider({ children }) {
           if (/foto_profil/i.test(pegawaiError.message || '')) {
             const { data: d2, error: e2 } = await supabase
               .from('pegawai')
-              .select('id_pegawai, nik, nama_pegawai, id_jabatan')
+              .select('*')
               .eq('id_jabatan', jabatanRow.id_jabatan)
               .limit(1)
               .maybeSingle()
@@ -63,7 +63,7 @@ export function AuthProvider({ children }) {
       if (!pegawaiRow) {
         const { data, error: pegawaiError } = await supabase
           .from('pegawai')
-          .select('id_pegawai, nik, nama_pegawai, id_jabatan, foto_profil')
+          .select('*')
           .order('id_pegawai', { ascending: true })
           .limit(1)
           .maybeSingle()
@@ -71,7 +71,7 @@ export function AuthProvider({ children }) {
           if (/foto_profil/i.test(pegawaiError.message || '')) {
             const { data: d2, error: e2 } = await supabase
               .from('pegawai')
-              .select('id_pegawai, nik, nama_pegawai, id_jabatan')
+              .select('*')
               .order('id_pegawai', { ascending: true })
               .limit(1)
               .maybeSingle()
