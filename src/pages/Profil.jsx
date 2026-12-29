@@ -3,8 +3,9 @@ import { useAuth } from '../context/AuthContext'
 import { supabase, suratFileUrl, uploadProfilPhoto, removeSuratFile } from '../apiClient'
 
 function getInitials(name) {
-  if (!name) return '?'
-  return name
+  const text = typeof name === 'string' ? name.trim() : ''
+  if (!text) return '?'
+  return text
     .split(/\s+/)
     .slice(0, 2)
     .map((w) => w[0])
@@ -13,8 +14,10 @@ function getInitials(name) {
 }
 
 export default function Profil() {
-  const { user, updateUserLocal } = useAuth()
-  const [nama, setNama] = useState(user?.nama_pegawai || '')
+  const auth = useAuth() || {}
+  const user = auth.user || null
+  const updateUserLocal = auth.updateUserLocal || (() => {})
+  const [nama, setNama] = useState(typeof user?.nama_pegawai === 'string' ? user.nama_pegawai : '')
   const [preview, setPreview] = useState(null) // object URL lokal
   const [file, setFile] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -176,7 +179,7 @@ export default function Profil() {
           <input value="Sekretariat" disabled style={{ opacity: 0.7, cursor: 'not-allowed' }} />
 
           <label>NIK</label>
-          <input value={user?.nik ?? '—'} disabled style={{ opacity: 0.7, cursor: 'not-allowed' }} />
+          <input value={user?.nik == null ? '—' : String(user.nik)} disabled style={{ opacity: 0.7, cursor: 'not-allowed' }} />
 
           <button className="btn btn-primary" type="submit" disabled={saving}>
             {saving ? 'Menyimpan…' : 'Simpan perubahan'}
