@@ -26,6 +26,12 @@ const IconSend = () => (
   </svg>
 )
 
+const IconShield = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+  </svg>
+)
+
 const IconChart = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <line x1="18" y1="20" x2="18" y2="10" />
@@ -140,6 +146,9 @@ export default function Layout({ children }) {
             </NavLink>
             <NavLink to="/surat-keluar" onClick={closeMenu}>
               <IconSend /> Surat Keluar
+            </NavLink>
+            <NavLink to="/surat-hsse" onClick={closeMenu}>
+              <IconShield /> Surat HSSE
             </NavLink>
             <NavLink to="/rekap" onClick={closeMenu}>
               <IconChart /> Rekap
