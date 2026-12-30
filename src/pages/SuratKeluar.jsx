@@ -308,7 +308,25 @@ export default function SuratKeluar() {
       )}
 
       <div className="table-wrap table-wrap-scroll">
-        <table className="table-sticky-actions">
+        <style>{`
+          .sk-pastel tbody tr.sk-a { background: #cfe8ff; }
+          .sk-pastel tbody tr.sk-b { background: #ffe3cc; }
+          .sk-pastel tbody tr.sk-a td,
+          .sk-pastel tbody tr.sk-b td,
+          .sk-pastel tbody tr.sk-a .td-perihal,
+          .sk-pastel tbody tr.sk-b .td-perihal { color: #1e293b; }
+          .sk-pastel tbody tr.sk-a .td-actions { background: #cfe8ff; }
+          .sk-pastel tbody tr.sk-b .td-actions { background: #ffe3cc; }
+          .sk-pastel tbody tr.sk-a:hover,
+          .sk-pastel tbody tr.sk-a:hover .td-actions { background: #b9dbff; }
+          .sk-pastel tbody tr.sk-b:hover,
+          .sk-pastel tbody tr.sk-b:hover .td-actions { background: #ffd4b3; }
+          .sk-pastel tbody a,
+          .sk-pastel tbody .nomor-link,
+          .sk-pastel tbody .file-link { color: #1d4ed8; text-shadow: none; }
+          .sk-pastel tbody .muted-text { color: #64748b; }
+        `}</style>
+        <table className="table-sticky-actions sk-pastel">
           <thead>
             <tr>
               <th>No. Surat</th>
@@ -340,12 +358,12 @@ export default function SuratKeluar() {
             {filtered.map((row, idx) => {
               const katName = row.kategori?.nama_kategori
               const c = katName ? corporateColor(katName) : null
-              const stripe = idx % 2 === 0 ? '#10182a' : '#182338'
+              const stripe = idx % 2 === 0 ? 'sk-a' : 'sk-b'
               return (
               <tr
                 key={row.id_surat}
-                className={idx % 2 === 0 ? 'row-even' : 'row-odd'}
-                style={{ background: stripe, boxShadow: c ? `inset 4px 0 0 ${c.solid}` : undefined }}
+                className={stripe}
+                style={c ? { boxShadow: `inset 4px 0 0 ${c.solid}` } : undefined}
               >
                 <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                 <td>
@@ -363,7 +381,7 @@ export default function SuratKeluar() {
                     <span className="muted-text">—</span>
                   )}
                 </td>
-                <td className="row-actions td-actions" style={{ background: stripe }}>
+                <td className="row-actions td-actions">
                   <button type="button" className="btn btn-sm" onClick={() => openEdit(row)}>Ubah</button>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(row)}>Hapus</button>
                 </td>
