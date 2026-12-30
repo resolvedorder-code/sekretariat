@@ -5,6 +5,7 @@ import Layout from './components/Layout'
 import Dashboard from './pages/Dashboard'
 import SuratMasuk from './pages/SuratMasuk'
 import SuratKeluar from './pages/SuratKeluar'
+import SuratHSSE from './pages/SuratHSSE'
 import Disposisi from './pages/Disposisi'
 import DisposisiMasuk from './pages/DisposisiMasuk'
 import DisposisiKeluar from './pages/DisposisiKeluar'
@@ -115,6 +116,7 @@ function AppShell() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/surat-masuk" element={<SuratMasuk />} />
         <Route path="/surat-keluar" element={<SuratKeluar />} />
+        <Route path="/surat-hsse" element={<SuratHSSE />} />
         <Route path="/pengaturan" element={<Pengaturan />} />
         <Route path="/profil" element={<Profil />} />
         <Route path="/rekap" element={<Rekap />} />
