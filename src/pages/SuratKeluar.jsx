@@ -340,11 +340,12 @@ export default function SuratKeluar() {
             {filtered.map((row, idx) => {
               const katName = row.kategori?.nama_kategori
               const c = katName ? corporateColor(katName) : null
+              const stripe = idx % 2 === 0 ? '#10182a' : '#182338'
               return (
               <tr
                 key={row.id_surat}
                 className={idx % 2 === 0 ? 'row-even' : 'row-odd'}
-                style={c ? { background: c.soft, boxShadow: `inset 4px 0 0 ${c.solid}` } : undefined}
+                style={{ background: stripe, boxShadow: c ? `inset 4px 0 0 ${c.solid}` : undefined }}
               >
                 <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                 <td>
@@ -362,7 +363,7 @@ export default function SuratKeluar() {
                     <span className="muted-text">—</span>
                   )}
                 </td>
-                <td className="row-actions td-actions" style={c ? { background: c.soft } : undefined}>
+                <td className="row-actions td-actions" style={{ background: stripe }}>
                   <button type="button" className="btn btn-sm" onClick={() => openEdit(row)}>Ubah</button>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(row)}>Hapus</button>
                 </td>
