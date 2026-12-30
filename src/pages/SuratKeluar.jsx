@@ -90,7 +90,7 @@ export default function SuratKeluar() {
     const [{ data: suratData }, { data: kategoriData }, { data: tujuanData }] = await Promise.all([
       supabase
         .from('surat_keluar')
-        .select('*, kategori:id_kategori(nama_kategori, kode)')
+        .select('*')
         .order('id_surat', { ascending: false }),
       supabase.from('kategori_surat_keluar').select('*').order('nama_kategori', { ascending: true }),
       supabase.from('tujuan_surat').select('*').order('nama_tujuan', { ascending: true }),
@@ -103,12 +103,19 @@ export default function SuratKeluar() {
 
   useEffect(() => { load() }, [])
 
+  const kategoriById = useMemo(() => {
+    const map = new Map()
+    for (const k of kategoriList) map.set(String(k.id_kategori), k)
+    return map
+  }, [kategoriList])
+
   const filtered = useMemo(() => {
+    const nama = (row) => kategoriById.get(String(row.id_kategori))?.nama_kategori || ''
     let list = [...rows]
     const q = search.trim().toLowerCase()
     if (q) {
       list = list.filter((r) =>
-        [r.nomor_surat, r.tujuan, r.perihal, r.kategori?.nama_kategori]
+        [r.nomor_surat, r.tujuan, r.perihal, nama(r)]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q))
       )
@@ -129,7 +136,7 @@ export default function SuratKeluar() {
         case 'tgl_asc':
           return String(a.tgl_kirim || '').localeCompare(String(b.tgl_kirim || ''))
         case 'kategori':
-          return String(a.kategori?.nama_kategori || '').localeCompare(String(b.kategori?.nama_kategori || ''), 'id')
+          return nama(a).localeCompare(nama(b), 'id')
         case 'tujuan':
           return String(a.tujuan || '').localeCompare(String(b.tujuan || ''), 'id')
         case 'terbaru':
@@ -138,7 +145,7 @@ export default function SuratKeluar() {
       }
     })
     return list
-  }, [rows, search, kategoriFilter, sortBy])
+  }, [rows, search, kategoriFilter, sortBy, kategoriById])
 
   function openAdd() {
     setForm(emptyForm)
@@ -349,31 +356,32 @@ export default function SuratKeluar() {
               </tr>
             )}
             {filtered.map((row) => {
-              const katName = row.kategori?.nama_kategori
+              const katName = kategoriById.get(String(row.id_kategori))?.nama_kategori || ''
               const c = katName ? corporateColor(katName) : null
               const background = c ? c.bg : '#f8fafc'
+              const cell = { background, color: '#1e293b' }
               return (
               <tr
                 key={row.id_surat}
                 style={{ background, boxShadow: c ? `inset 4px 0 0 ${c.solid}` : undefined }}
               >
-                <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
-                <td>
+                <td style={cell}><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
+                <td style={cell}>
                   {katName ? (
                     <span className="badge-kategori" style={corporateBadge(katName)}>{katName}</span>
                   ) : '—'}
                 </td>
-                <td>{row.tgl_kirim}</td>
-                <td>{row.tujuan}</td>
-                <td className="td-perihal">{row.perihal}</td>
-                <td>
+                <td style={cell}>{row.tgl_kirim}</td>
+                <td style={cell}>{row.tujuan}</td>
+                <td className="td-perihal" style={cell}>{row.perihal}</td>
+                <td style={cell}>
                   {row.file_surat ? (
                     <a className="file-link" href={suratFileUrl(row.file_surat)} target="_blank" rel="noreferrer">Lihat PDF</a>
                   ) : (
                     <span className="muted-text">—</span>
                   )}
                 </td>
-                <td className="row-actions td-actions">
+                <td className="row-actions td-actions" style={cell}>
                   <button type="button" className="btn btn-sm" onClick={() => openEdit(row)}>Ubah</button>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => handleDelete(row)}>Hapus</button>
                 </td>
