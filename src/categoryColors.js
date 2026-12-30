@@ -1,15 +1,15 @@
-/** Palette Ultima — soft glow per kategori (hash nama → warna) */
+/** Warna kategori. Teks selalu dipilih agar kontras dengan latar badge. */
 const PALETTE = [
-  { bg: 'rgba(34, 211, 238, 0.16)', text: '#67e8f9', border: 'rgba(34, 211, 238, 0.35)', soft: 'rgba(34, 211, 238, 0.08)' },   // cyan
-  { bg: 'rgba(52, 211, 153, 0.16)', text: '#6ee7b7', border: 'rgba(52, 211, 153, 0.35)', soft: 'rgba(52, 211, 153, 0.08)' },   // emerald
-  { bg: 'rgba(244, 114, 182, 0.16)', text: '#f9a8d4', border: 'rgba(244, 114, 182, 0.35)', soft: 'rgba(244, 114, 182, 0.08)' }, // pink
-  { bg: 'rgba(251, 191, 36, 0.16)', text: '#fcd34d', border: 'rgba(251, 191, 36, 0.35)', soft: 'rgba(251, 191, 36, 0.08)' },   // amber
-  { bg: 'rgba(129, 140, 248, 0.16)', text: '#a5b4fc', border: 'rgba(129, 140, 248, 0.35)', soft: 'rgba(129, 140, 248, 0.08)' }, // indigo
-  { bg: 'rgba(45, 212, 191, 0.16)', text: '#5eead4', border: 'rgba(45, 212, 191, 0.35)', soft: 'rgba(45, 212, 191, 0.08)' },   // teal
-  { bg: 'rgba(167, 139, 250, 0.16)', text: '#c4b5fd', border: 'rgba(167, 139, 250, 0.35)', soft: 'rgba(167, 139, 250, 0.08)' }, // violet
-  { bg: 'rgba(251, 146, 60, 0.16)', text: '#fdba74', border: 'rgba(251, 146, 60, 0.35)', soft: 'rgba(251, 146, 60, 0.08)' },   // orange
-  { bg: 'rgba(248, 113, 113, 0.16)', text: '#fca5a5', border: 'rgba(248, 113, 113, 0.35)', soft: 'rgba(248, 113, 113, 0.08)' }, // rose
-  { bg: 'rgba(56, 189, 248, 0.16)', text: '#7dd3fc', border: 'rgba(56, 189, 248, 0.35)', soft: 'rgba(56, 189, 248, 0.08)' },   // sky
+  { solid: '#0891B2' },
+  { solid: '#059669' },
+  { solid: '#DB2777' },
+  { solid: '#D97706' },
+  { solid: '#4F46E5' },
+  { solid: '#0F766E' },
+  { solid: '#7C3AED' },
+  { solid: '#EA580C' },
+  { solid: '#E11D48' },
+  { solid: '#0284C7' },
 ]
 
 function hashName(name) {
@@ -19,8 +19,24 @@ function hashName(name) {
   return h
 }
 
+function readableText(hex) {
+  const n = String(hex).replace('#', '')
+  const r = parseInt(n.slice(0, 2), 16)
+  const g = parseInt(n.slice(2, 4), 16)
+  const b = parseInt(n.slice(4, 6), 16)
+  const y = (r * 299 + g * 587 + b * 114) / 1000
+  return y >= 155 ? '#0b1220' : '#ffffff'
+}
+
 export function categoryColor(name) {
-  return PALETTE[hashName(name) % PALETTE.length]
+  const c = PALETTE[hashName(name) % PALETTE.length]
+  return {
+    solid: c.solid,
+    bg: c.solid,
+    text: readableText(c.solid),
+    border: c.solid,
+    soft: `${c.solid}24`,
+  }
 }
 
 export function categoryStyle(name) {
@@ -29,6 +45,7 @@ export function categoryStyle(name) {
     background: c.bg,
     color: c.text,
     borderColor: c.border,
+    fontWeight: 700,
   }
 }
 
