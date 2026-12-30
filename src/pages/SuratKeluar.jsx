@@ -29,7 +29,7 @@ function corporateColor(name) {
 
 function corporateBadge(name) {
   const c = corporateColor(name)
-  return { background: c.bg, color: c.text, borderColor: c.border }
+  return { background: c.solid, color: '#fff', borderColor: c.solid }
 }
 
 const emptyForm = { id_kategori: '', nomor_surat: '', tgl_kirim: '', tujuan: '', perihal: '' }
@@ -309,18 +309,11 @@ export default function SuratKeluar() {
 
       <div className="table-wrap table-wrap-scroll">
         <style>{`
-          .sk-pastel tbody tr.sk-a { background: #cfe8ff; }
-          .sk-pastel tbody tr.sk-b { background: #ffe3cc; }
-          .sk-pastel tbody tr.sk-a td,
-          .sk-pastel tbody tr.sk-b td,
-          .sk-pastel tbody tr.sk-a .td-perihal,
-          .sk-pastel tbody tr.sk-b .td-perihal { color: #1e293b; }
-          .sk-pastel tbody tr.sk-a .td-actions { background: #cfe8ff; }
-          .sk-pastel tbody tr.sk-b .td-actions { background: #ffe3cc; }
-          .sk-pastel tbody tr.sk-a:hover,
-          .sk-pastel tbody tr.sk-a:hover .td-actions { background: #b9dbff; }
-          .sk-pastel tbody tr.sk-b:hover,
-          .sk-pastel tbody tr.sk-b:hover .td-actions { background: #ffd4b3; }
+          .sk-pastel tbody td,
+          .sk-pastel tbody .td-perihal { color: #1e293b; }
+          .sk-pastel tbody tr .td-actions,
+          .sk-pastel tbody tr:hover .td-actions { background: inherit; }
+          .sk-pastel tbody tr:hover { filter: saturate(1.08) brightness(0.97); }
           .sk-pastel tbody a,
           .sk-pastel tbody .nomor-link,
           .sk-pastel tbody .file-link { color: #1d4ed8; text-shadow: none; }
@@ -355,15 +348,14 @@ export default function SuratKeluar() {
                 </td>
               </tr>
             )}
-            {filtered.map((row, idx) => {
+            {filtered.map((row) => {
               const katName = row.kategori?.nama_kategori
               const c = katName ? corporateColor(katName) : null
-              const stripe = idx % 2 === 0 ? 'sk-a' : 'sk-b'
+              const background = c ? c.bg : '#f8fafc'
               return (
               <tr
                 key={row.id_surat}
-                className={stripe}
-                style={c ? { boxShadow: `inset 4px 0 0 ${c.solid}` } : undefined}
+                style={{ background, boxShadow: c ? `inset 4px 0 0 ${c.solid}` : undefined }}
               >
                 <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                 <td>
