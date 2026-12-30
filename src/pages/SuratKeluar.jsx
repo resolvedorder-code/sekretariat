@@ -3,7 +3,34 @@ import { Link } from 'react-router-dom'
 import { supabase, suratFileUrl, uploadSuratPdf, removeSuratFile } from '../apiClient'
 import Modal from '../components/Modal'
 import NomorSuratLink from '../components/NomorSuratLink'
-import { categoryColor, categoryStyle } from '../categoryColors'
+
+/** Palet Vibrant Corporate — hanya halaman Surat Keluar */
+const CORPORATE = [
+  { solid: '#0072C6', text: '#084E86', bg: '#E5F2FB', border: '#7EB6E0', soft: '#F3F9FD' },
+  { solid: '#F5A300', text: '#8A5B00', bg: '#FFF4D6', border: '#F0C35A', soft: '#FFFBF0' },
+  { solid: '#FF5733', text: '#B43316', bg: '#FFE8E2', border: '#F5A08E', soft: '#FFF6F4' },
+  { solid: '#1F9D55', text: '#146B3A', bg: '#E5F6EC', border: '#86C9A2', soft: '#F4FBF6' },
+  { solid: '#6C3CE0', text: '#4A24A3', bg: '#EFE8FC', border: '#B79AEE', soft: '#F8F5FE' },
+  { solid: '#0097A7', text: '#006974', bg: '#E0F6F8', border: '#7DCDD6', soft: '#F2FBFC' },
+  { solid: '#D81B60', text: '#9C1246', bg: '#FCE4EC', border: '#E88AAB', soft: '#FEF6F8' },
+  { solid: '#1A365D', text: '#1A365D', bg: '#E8EEF6', border: '#8AA0C2', soft: '#F4F7FB' },
+]
+
+function hashName(name) {
+  const s = String(name || '')
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return h
+}
+
+function corporateColor(name) {
+  return CORPORATE[hashName(name) % CORPORATE.length]
+}
+
+function corporateBadge(name) {
+  const c = corporateColor(name)
+  return { background: c.bg, color: c.text, borderColor: c.border }
+}
 
 const emptyForm = { id_kategori: '', nomor_surat: '', tgl_kirim: '', tujuan: '', perihal: '' }
 const NEW_TUJUAN_VALUE = '__new__'
@@ -21,12 +48,14 @@ const SORT_OPTIONS = [
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
 
+/** Preview nomor berdasarkan tanggal surat (bukan hari ini) agar backdate akurat */
 function previewNomor(kategori, tglKirim) {
   if (!kategori) return null
   const ref = tglKirim ? new Date(tglKirim + 'T12:00:00') : new Date()
   if (Number.isNaN(ref.getTime())) return null
   const month = ref.getMonth() + 1
   const year = ref.getFullYear()
+  // Hanya preview-reset jika tahun terakhir SUDAH tercatat & berbeda
   const nextCounter =
     kategori.reset_tahunan
     && kategori.reset_tahun_terakhir != null
@@ -59,16 +88,14 @@ export default function SuratKeluar() {
   async function load() {
     setLoading(true)
     const [{ data: suratData }, { data: kategoriData }, { data: tujuanData }] = await Promise.all([
-      supabase.from('surat_keluar').select('*').order('id_surat', { ascending: false }),
+      supabase
+        .from('surat_keluar')
+        .select('*, kategori:id_kategori(nama_kategori, kode)')
+        .order('id_surat', { ascending: false }),
       supabase.from('kategori_surat_keluar').select('*').order('nama_kategori', { ascending: true }),
       supabase.from('tujuan_surat').select('*').order('nama_tujuan', { ascending: true }),
     ])
-    const kategoriMap = Object.fromEntries((kategoriData ?? []).map(k => [k.id_kategori, k]))
-    const enriched = (suratData ?? []).map(row => ({
-      ...row,
-      kategori: kategoriMap[row.id_kategori] || null,
-    }))
-    setRows(enriched)
+    setRows(suratData ?? [])
     setKategoriList(kategoriData ?? [])
     setTujuanList(tujuanData ?? [])
     setLoading(false)
@@ -158,6 +185,7 @@ export default function SuratKeluar() {
       if (modal === 'add') {
         if (!form.id_kategori) throw new Error('Kategori surat wajib dipilih.')
 
+        // Bulan/tahun nomor mengikuti tanggal surat (termasuk backdate)
         const { data: nomorSurat, error: nomorError } = await supabase.rpc('next_nomor_surat_keluar', {
           p_kategori_id: Number(form.id_kategori),
           p_tanggal: form.tgl_kirim,
@@ -256,7 +284,7 @@ export default function SuratKeluar() {
           </button>
           {kategoriList.map((k) => {
             const count = rows.filter((r) => String(r.id_kategori) === String(k.id_kategori)).length
-            const c = categoryColor(k.nama_kategori)
+            const c = corporateColor(k.nama_kategori)
             const active = String(kategoriFilter) === String(k.id_kategori)
             return (
               <button
@@ -264,13 +292,15 @@ export default function SuratKeluar() {
                 type="button"
                 className={`chip${active ? ' chip-active' : ''}`}
                 style={active
-                  ? { background: c.bg, borderColor: c.border, color: c.text }
-                  : { background: c.soft, borderColor: c.border, color: c.text }}
+                  ? { background: c.solid, borderColor: c.solid, color: '#fff' }
+                  : { background: c.bg, borderColor: c.border, color: c.text }}
                 onClick={() => setKategoriFilter(String(k.id_kategori))}
               >
-                <span className="chip-dot" style={{ background: c.text }} />
+                <span className="chip-dot" style={{ background: active ? '#fff' : c.solid }} />
                 {k.nama_kategori}
-                <span className="chip-count" style={{ background: c.bg, color: c.text }}>{count}</span>
+                <span className="chip-count" style={active
+                  ? { background: 'rgba(255,255,255,0.22)', color: '#fff' }
+                  : { background: c.soft, color: c.text }}>{count}</span>
               </button>
             )
           })}
@@ -309,16 +339,17 @@ export default function SuratKeluar() {
             )}
             {filtered.map((row, idx) => {
               const katName = row.kategori?.nama_kategori
-              const c = katName ? categoryColor(katName) : null
+              const c = katName ? corporateColor(katName) : null
               return (
               <tr
                 key={row.id_surat}
-                style={c ? { background: c.soft } : { background: idx % 2 === 0 ? '#f8fafc' : '#ffffff' }}
+                className={idx % 2 === 0 ? 'row-even' : 'row-odd'}
+                style={c ? { background: c.soft, boxShadow: `inset 4px 0 0 ${c.solid}` } : undefined}
               >
                 <td><NomorSuratLink nomor={row.nomor_surat} fileName={row.file_surat} /></td>
                 <td>
                   {katName ? (
-                    <span className="badge-kategori" style={categoryStyle(katName)}>{katName}</span>
+                    <span className="badge-kategori" style={corporateBadge(katName)}>{katName}</span>
                   ) : '—'}
                 </td>
                 <td>{row.tgl_kirim}</td>
@@ -370,7 +401,7 @@ export default function SuratKeluar() {
                 <div className="hint-text">
                   Perkiraan nomor surat: <code>{previewNomor(selectedKategori, form.tgl_kirim)}</code>
                   <br />
-                  <span className="muted-text">Bulan & tahun mengikuti tanggal kirim (termasuk backdate).</span>
+                  <span className="muted-text">Bulan &amp; tahun mengikuti tanggal kirim (termasuk backdate).</span>
                 </div>
               )
             ) : (
